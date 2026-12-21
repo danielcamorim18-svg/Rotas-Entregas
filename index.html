@@ -1,0 +1,1653 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>RotaPro Motoboy - Gestão de Entregas</title>
+
+  <!-- Leaflet CSS (OpenStreetMap gratuito) -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <!-- Font Awesome Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+  <!-- Google Fonts -->
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+
+  <style>
+    :root {
+      --brand: #65a30d;
+      --brand-neon: #84cc16;
+      --brand-soft: rgba(132, 204, 22, 0.16);
+      --glass-bg: rgba(255, 255, 255, 0.80);
+      --glass-strong: rgba(255, 255, 255, 0.92);
+      --glass-border: rgba(255, 255, 255, 0.88);
+      --text-main: #0f172a;
+      --text-muted: #475569;
+      --danger: #ef4444;
+      --blue: #2563eb;
+      --shadow: 0 8px 24px rgba(15, 23, 42, 0.10);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+      font-family: 'Inter', sans-serif;
+    }
+
+    body {
+      min-height: 100vh;
+      color: var(--text-main);
+      background-color: #e2e8f0;
+      background-image:
+        linear-gradient(rgba(241, 245, 249, 0.86), rgba(226, 232, 240, 0.90)),
+        url('https://images.unsplash.com/photo-1586528116311-ad8dd3c8310d?auto=format&fit=crop&w=1200&q=80');
+      background-size: cover;
+      background-position: center;
+      background-attachment: fixed;
+      padding: 12px 12px 125px 12px;
+      overflow-x: hidden;
+    }
+
+    .app-container {
+      max-width: 600px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    /* Cabeçalho Glassmorphism */
+    .header {
+      background: var(--glass-bg);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid var(--glass-border);
+      border-radius: 18px;
+      padding: 12px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      box-shadow: var(--shadow);
+    }
+
+    .brand-group { display: flex; align-items: center; gap: 10px; min-width: 0; }
+
+    .logo-badge {
+      width: 44px; height: 44px; flex-shrink: 0; border-radius: 12px;
+      background: linear-gradient(135deg, #0f172a, #1e293b);
+      display: flex; align-items: center; justify-content: center;
+      color: #a3e635; font-weight: 900; font-size: 20px;
+      box-shadow: 0 4px 12px rgba(101, 163, 13, 0.35); border: 2px solid #84cc16;
+    }
+
+    .brand-title { font-size: 16px; font-weight: 900; letter-spacing: -0.3px; color: #0f172a; line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .brand-title span { color: #65a30d; }
+    .brand-sub { font-size: 10px; font-weight: 700; color: #4d7c0f; letter-spacing: 0.4px; text-transform: uppercase; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+    .header-right { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+
+    .route-pill {
+      background: rgba(132, 204, 22, 0.18); border: 1px solid rgba(101, 163, 13, 0.35);
+      color: #365314; padding: 6px 10px; border-radius: 999px; font-size: 11px; font-weight: 800;
+      white-space: nowrap; display: flex; align-items: center; gap: 5px;
+    }
+
+    .icon-btn {
+      width: 34px; height: 34px; border-radius: 50%;
+      border: 1px solid rgba(15, 23, 42, 0.12); background: rgba(255, 255, 255, 0.85);
+      color: #0f172a; display: flex; align-items: center; justify-content: center; cursor: pointer; font-size: 14px;
+    }
+    .icon-btn.admin { background: #0f172a; color: #a3e635; border-color: #334155; }
+
+    /* Barra da Transportadora / Motoboy */
+    .company-bar {
+      background: var(--glass-bg); backdrop-filter: blur(12px); border: 1px solid var(--glass-border);
+      border-radius: 14px; padding: 8px 12px; display: flex; align-items: center; justify-content: space-between;
+      gap: 8px; font-size: 12px; box-shadow: 0 4px 12px rgba(15, 23, 42, 0.06);
+    }
+
+    .company-info { display: flex; align-items: center; gap: 8px; color: #334155; font-weight: 600; min-width: 0; cursor: pointer; }
+    .company-info strong { color: #0f172a; }
+
+    .admin-pill-btn {
+      border: none; background: #0f172a; color: #a3e635; font-size: 11px; font-weight: 800;
+      padding: 6px 10px; border-radius: 999px; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0;
+    }
+
+    /* Faixa de Sinal Verde / Permissão do Motoboy */
+    .greenlight-card {
+      background: var(--glass-strong); backdrop-filter: blur(12px); border: 1px solid var(--glass-border);
+      border-radius: 16px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; box-shadow: var(--shadow);
+    }
+
+    .greenlight-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+    .greenlight-status { font-size: 12px; font-weight: 800; display: inline-flex; align-items: center; gap: 6px; color: #334155; }
+    .dot-live { width: 9px; height: 9px; border-radius: 50%; background: #94a3b8; }
+    .dot-live.on { background: #16a34a; box-shadow: 0 0 0 4px rgba(22, 163, 74, 0.25); }
+
+    .consent-row { display: flex; align-items: center; gap: 7px; font-size: 11.5px; color: #475569; cursor: pointer; }
+    .consent-row input { accent-color: #16a34a; width: 15px; height: 15px; }
+
+    .btn-greenlight {
+      border: none; border-radius: 12px; padding: 9px 12px; font-size: 12px; font-weight: 900;
+      cursor: pointer; display: inline-flex; align-items: center; gap: 6px;
+      background: #16a34a; color: #fff; box-shadow: 0 4px 12px rgba(22, 163, 74, 0.28);
+    }
+    .btn-greenlight.active { background: #dc2626; box-shadow: 0 4px 12px rgba(220, 38, 38, 0.25); }
+
+    .driver-guide-banner {
+      background: rgba(15, 23, 42, 0.90); color: #f8fafc; border-radius: 14px;
+      padding: 10px 12px; font-size: 12px; display: none; align-items: center; justify-content: space-between; gap: 8px;
+      border: 1px solid rgba(163, 230, 53, 0.45);
+    }
+    .driver-guide-banner.show { display: flex; }
+    .driver-guide-banner span { line-height: 1.35; }
+    .driver-guide-banner strong { color: #a3e635; }
+
+    /* Container do Mapa */
+    .map-card {
+      position: relative; background: var(--glass-bg); backdrop-filter: blur(12px);
+      border: 1px solid var(--glass-border); border-radius: 20px; overflow: hidden; box-shadow: var(--shadow);
+      height: 265px; transition: all 0.25s ease;
+    }
+    .map-card.fullscreen { position: fixed; inset: 0; z-index: 9999; height: 100vh !important; width: 100vw !important; border-radius: 0; border: none; }
+    #map { width: 100%; height: 100%; z-index: 1; }
+
+    .map-overlay-top { position: absolute; top: 10px; left: 10px; right: 10px; z-index: 500; display: flex; justify-content: space-between; align-items: center; pointer-events: none; gap: 8px; }
+    .map-overlay-bottom { position: absolute; bottom: 10px; left: 10px; right: 10px; z-index: 500; display: none; justify-content: center; pointer-events: none; }
+    .map-overlay-bottom.show { display: flex; }
+
+    .route-info-badge {
+      background: rgba(15, 23, 42, 0.90); color: #ffffff; padding: 7px 14px; border-radius: 999px;
+      font-size: 12px; font-weight: 700; display: inline-flex; align-items: center; gap: 8px; box-shadow: 0 6px 16px rgba(0, 0, 0, 0.25);
+    }
+    .route-info-badge span { color: #a3e635; }
+
+    .map-chip {
+      pointer-events: auto; background: rgba(255, 255, 255, 0.92); backdrop-filter: blur(10px);
+      border: 1px solid rgba(15, 23, 42, 0.10); color: #0f172a; padding: 7px 12px; border-radius: 999px;
+      font-size: 12px; font-weight: 700; display: inline-flex; align-items: center; gap: 6px;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.10); cursor: pointer;
+    }
+    .map-chip.primary { background: rgba(132, 204, 22, 0.95); color: #0f172a; border-color: #65a30d; }
+    .map-chip.active-gps { background: #2563eb; color: #fff; border-color: #1d4ed8; }
+
+    /* Estatísticas e Teste Rápido */
+    .stats-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .stat-card {
+      background: var(--glass-bg); backdrop-filter: blur(12px); border: 1px solid var(--glass-border);
+      border-radius: 16px; padding: 10px 8px; text-align: center; box-shadow: var(--shadow);
+    }
+    .stat-card.clickable { cursor: pointer; transition: transform 0.15s ease, background 0.15s ease; }
+    .stat-card.clickable:active { transform: scale(0.96); background: rgba(132, 204, 22, 0.25); }
+    .stat-label { font-size: 11px; font-weight: 600; color: var(--text-muted); }
+    .stat-value { font-size: 20px; font-weight: 900; color: #4d7c0f; margin-top: 2px; }
+    .stat-value.done { color: #059669; }
+    .stat-action { font-size: 12px; font-weight: 800; color: #365314; margin-top: 5px; display: inline-flex; align-items: center; gap: 4px; }
+
+    /* Barra de Atalhos */
+    .quick-bar { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 2px; }
+    .quick-btn {
+      flex: 1; min-width: max-content; background: var(--glass-bg); backdrop-filter: blur(10px);
+      border: 1px solid var(--glass-border); border-radius: 14px; padding: 9px 12px; font-size: 12px;
+      font-weight: 700; color: #0f172a; display: inline-flex; align-items: center; justify-content: center;
+      gap: 6px; cursor: pointer; box-shadow: 0 4px 12px rgba(15, 23, 42, 0.06);
+    }
+
+    /* Cabeçalho da Lista */
+    .section-head { display: flex; align-items: center; justify-content: space-between; padding: 2px 4px; }
+    .section-title { font-size: 15px; font-weight: 800; color: #0f172a; display: flex; align-items: center; gap: 7px; }
+    .section-hint { font-size: 11px; font-weight: 600; color: var(--text-muted); }
+
+    /* Cards da Lista de Entregas */
+    .delivery-list { display: flex; flex-direction: column; gap: 10px; position: relative; }
+    .delivery-card {
+      background: var(--glass-strong); backdrop-filter: blur(14px); border: 1px solid var(--glass-border);
+      border-radius: 18px; padding: 12px; display: flex; gap: 10px; box-shadow: var(--shadow);
+      transition: transform 0.15s ease, box-shadow 0.15s ease, opacity 0.2s ease; touch-action: pan-y;
+    }
+    .delivery-card.done-card { opacity: 0.85; background: rgba(240, 253, 244, 0.92); border-color: #bbf7d0; }
+    .delivery-card.dragging { opacity: 0.94; transform: scale(1.02); box-shadow: 0 14px 30px rgba(15, 23, 42, 0.22); border-color: #84cc16; z-index: 100; }
+    .delivery-card.drag-over { border: 2px dashed #65a30d; background: rgba(236, 252, 203, 0.85); }
+
+    .left-col { display: flex; flex-direction: column; align-items: center; gap: 6px; flex-shrink: 0; }
+    .order-badge {
+      width: 36px; height: 36px; border-radius: 50%; background: linear-gradient(135deg, #65a30d, #84cc16);
+      color: #ffffff; font-size: 15px; font-weight: 900; display: flex; align-items: center; justify-content: center;
+      box-shadow: 0 3px 10px rgba(101, 163, 13, 0.35);
+    }
+    .order-badge.home { background: linear-gradient(135deg, #2563eb, #3b82f6); }
+    .order-badge.done { background: #059669; }
+
+    .reorder-controls { display: flex; flex-direction: column; align-items: center; background: rgba(15, 23, 42, 0.06); border: 1px solid rgba(15, 23, 42, 0.10); border-radius: 10px; overflow: hidden; width: 34px; }
+    .move-btn { width: 100%; border: none; background: transparent; color: #334155; font-size: 10px; padding: 4px 0; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+    .drag-handle { width: 100%; text-align: center; color: #475569; font-size: 12px; padding: 4px 0; cursor: grab; touch-action: none; border-top: 1px solid rgba(15, 23, 42, 0.08); border-bottom: 1px solid rgba(15, 23, 42, 0.08); background: rgba(255, 255, 255, 0.65); }
+
+    .card-body { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: space-between; gap: 8px; }
+    .card-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+    .dest-name { font-size: 15px; font-weight: 800; color: #0f172a; word-break: break-word; }
+    .dest-addr { font-size: 12.5px; color: var(--text-muted); margin-top: 2px; line-height: 1.35; word-break: break-word; }
+
+    .proof-box { background: #ffffff; border: 1px solid #bbf7d0; border-radius: 12px; padding: 8px; display: flex; align-items: center; gap: 10px; font-size: 12px; }
+    .proof-thumb { width: 48px; height: 48px; border-radius: 8px; object-fit: cover; border: 1px solid #cbd5e1; cursor: pointer; flex-shrink: 0; }
+    .proof-meta { min-width: 0; color: #166534; line-height: 1.35; }
+    .proof-meta small { color: #64748b; display: block; font-size: 10.5px; }
+
+    .del-btn { background: transparent; border: none; color: #94a3b8; font-size: 15px; padding: 4px 6px; cursor: pointer; }
+    .card-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: space-between; }
+    .nav-group { display: flex; gap: 6px; }
+    .nav-btn { text-decoration: none; font-size: 12px; font-weight: 700; padding: 7px 11px; border-radius: 999px; display: inline-flex; align-items: center; gap: 5px; }
+    .nav-btn.waze { background: #e0f2fe; color: #0369a1; border: 1px solid #bae6fd; }
+    .nav-btn.maps { background: #dcfce7; color: #166534; border: 1px solid #bbf7d0; }
+
+    .done-btn {
+      border: none; background: linear-gradient(135deg, #65a30d, #84cc16); color: #ffffff;
+      font-size: 12px; font-weight: 800; padding: 7px 12px; border-radius: 999px;
+      display: inline-flex; align-items: center; gap: 5px; cursor: pointer; box-shadow: 0 3px 8px rgba(101, 163, 13, 0.3);
+    }
+    .done-btn.is-done { background: #64748b; box-shadow: none; }
+
+    /* Balões Flutuantes Translúcidos e Arrastáveis */
+    .float-bubble {
+      position: fixed; z-index: 1500; background: rgba(255, 255, 255, 0.78);
+      backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border: 1.5px solid rgba(255, 255, 255, 0.94);
+      color: #0f172a; border-radius: 999px; padding: 12px 16px; font-size: 13px; font-weight: 800;
+      display: inline-flex; align-items: center; gap: 7px; box-shadow: 0 8px 22px rgba(15, 23, 42, 0.16);
+      cursor: grab; touch-action: none; user-select: none;
+    }
+    .float-bubble.accent { background: rgba(132, 204, 22, 0.88); color: #0f172a; }
+    #bubbleOptimize { left: 12px; bottom: 72px; }
+    #bubbleAdd { right: 12px; bottom: 72px; }
+    #bubbleFull { left: 12px; bottom: 16px; }
+    #bubbleGps { right: 12px; bottom: 16px; }
+
+    /* Modais */
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(15, 23, 42, 0.55); backdrop-filter: blur(6px);
+      z-index: 3000; display: none; align-items: flex-end; justify-content: center; padding: 12px;
+    }
+    .modal-backdrop.open { display: flex; }
+
+    .modal-box {
+      width: 100%; max-width: 560px; background: rgba(255, 255, 255, 0.98); border-radius: 22px;
+      padding: 18px; box-shadow: 0 20px 40px rgba(0, 0, 0, 0.25); display: flex; flex-direction: column;
+      gap: 12px; max-height: 92vh; overflow-y: auto;
+    }
+    .modal-title { font-size: 17px; font-weight: 900; color: #0f172a; display: flex; justify-content: space-between; align-items: center; }
+
+    .form-group { display: flex; flex-direction: column; gap: 4px; }
+    .form-group label { font-size: 12px; font-weight: 700; color: var(--text-muted); }
+    .form-group input[type="text"], .form-group input[type="password"] {
+      padding: 11px 12px; border-radius: 12px; border: 1px solid #cbd5e1; font-size: 14px; outline: none; background: #f8fafc;
+    }
+
+    /* Câmera de Leitura de Nome / Endereço */
+    .cam-scanner-box {
+      background: #0f172a; color: #fff; border-radius: 14px; padding: 10px;
+      display: none; flex-direction: column; gap: 8px;
+    }
+    .cam-scanner-box.open { display: flex; }
+    .cam-scanner-box video { width: 100%; max-height: 210px; object-fit: cover; border-radius: 10px; background: #000; }
+
+    .suggest-list { display: flex; flex-direction: column; gap: 6px; max-height: 175px; overflow-y: auto; }
+    .suggest-item {
+      background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 10px; padding: 8px 10px;
+      text-align: left; cursor: pointer; font-size: 12px; color: #0f172a;
+    }
+    .suggest-item:hover { border-color: #65a30d; background: #f7fee7; }
+    .suggest-item small { display: block; color: #64748b; font-size: 10.5px; margin-top: 2px; }
+
+    .photo-upload-box {
+      border: 2px dashed #84cc16; background: #f7fee7; border-radius: 14px; padding: 14px;
+      text-align: center; cursor: pointer; color: #365314; font-weight: 700; font-size: 13px;
+      display: flex; flex-direction: column; align-items: center; gap: 6px;
+    }
+    .photo-preview { width: 100%; max-height: 180px; object-fit: cover; border-radius: 12px; display: none; border: 1px solid #cbd5e1; }
+
+    .modal-actions { display: flex; gap: 8px; margin-top: 4px; }
+    .btn-save { flex: 1; border: none; background: linear-gradient(135deg, #65a30d, #84cc16); color: #ffffff; font-size: 14px; font-weight: 800; padding: 12px; border-radius: 12px; cursor: pointer; }
+    .btn-cancel { border: 1px solid #cbd5e1; background: #ffffff; color: #334155; font-size: 14px; font-weight: 700; padding: 12px 16px; border-radius: 12px; cursor: pointer; }
+
+    /* Painel Admin */
+    .admin-kpis { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+    .admin-kpi { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 14px; padding: 10px 12px; }
+    .admin-kpi small { color: #64748b; font-size: 11px; font-weight: 700; display: block; }
+    .admin-kpi strong { color: #0f172a; font-size: 17px; font-weight: 900; }
+
+    .courier-card { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 14px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
+    .courier-card.selected { border-color: #65a30d; background: #f7fee7; }
+    .courier-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .courier-name-btn { background: transparent; border: none; text-align: left; cursor: pointer; color: #0f172a; font-size: 14px; font-weight: 900; display: inline-flex; align-items: center; gap: 6px; }
+    .courier-name-btn:hover { color: #4d7c0f; text-decoration: underline; }
+
+    .link-box { background: #ffffff; border: 1px solid #cbd5e1; border-radius: 10px; padding: 6px 8px; font-size: 11px; color: #334155; display: flex; align-items: center; justify-content: space-between; gap: 6px; word-break: break-all; }
+    .badge-active { background: #dcfce7; color: #166534; font-size: 10px; font-weight: 800; padding: 3px 8px; border-radius: 999px; }
+    .badge-warn { background: #fef3c7; color: #92400e; font-size: 10px; font-weight: 800; padding: 3px 8px; border-radius: 999px; }
+
+    .mini-btn {
+      border: 1px solid #cbd5e1; background: #fff; color: #0f172a; font-size: 11px; font-weight: 700;
+      padding: 5px 9px; border-radius: 9px; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; text-decoration: none;
+    }
+    .mini-btn.primary { background: #65a30d; color: #fff; border-color: #65a30d; }
+    .mini-btn.whatsapp { background: #16a34a; color: #fff; border-color: #16a34a; }
+    .mini-btn.danger { background: #fee2e2; color: #b91c1c; border-color: #fecaca; }
+
+    .proof-gallery { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; }
+    .proof-item { min-width: 135px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 6px; font-size: 11px; }
+    .proof-item img { width: 100%; height: 78px; object-fit: cover; border-radius: 8px; margin-bottom: 4px; cursor: pointer; }
+
+    .custom-pin {
+      width: 30px; height: 30px; border-radius: 50% 50% 50% 0; background: #65a30d; transform: rotate(-45deg);
+      border: 2.5px solid #ffffff; box-shadow: 0 3px 10px rgba(0, 0, 0, 0.35); display: flex; align-items: center; justify-content: center;
+    }
+    .custom-pin.home-pin { background: #2563eb; }
+    .custom-pin.done-pin { background: #059669; }
+    .custom-pin span { transform: rotate(45deg); color: #ffffff; font-weight: 900; font-size: 12px; }
+
+    .user-gps-dot { width: 18px; height: 18px; border-radius: 50%; background: #2563eb; border: 3px solid #ffffff; box-shadow: 0 0 0 6px rgba(37, 99, 235, 0.30); }
+    .user-gps-dot.live { background: #16a34a; box-shadow: 0 0 0 7px rgba(22, 163, 74, 0.32); }
+
+    .toast {
+      position: fixed; top: 14px; left: 50%; transform: translateX(-50%) translateY(-80px);
+      background: #0f172a; color: #ffffff; padding: 10px 18px; border-radius: 999px;
+      font-size: 12.5px; font-weight: 700; z-index: 5000; transition: transform 0.25s ease;
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.25); white-space: nowrap;
+    }
+    .toast.show { transform: translateX(-50%) translateY(0); }
+
+    .empty-state {
+      background: var(--glass-bg); border: 1px dashed #94a3b8; border-radius: 16px;
+      padding: 24px 16px; text-align: center; color: var(--text-muted); font-size: 13px; font-weight: 600;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="toast" id="toast"></div>
+
+  <div class="app-container">
+    <!-- Cabeçalho -->
+    <header class="header">
+      <div class="brand-group">
+        <div class="logo-badge"><i class="fa-solid fa-motorcycle"></i></div>
+        <div>
+          <div class="brand-title" id="headerCompanyName">ROTA<span>PRO</span></div>
+          <div class="brand-sub" id="headerSubtitle">Gestão de Entregas & Motoboys</div>
+        </div>
+      </div>
+      <div class="header-right">
+        <div class="route-pill" id="routeCounter"><i class="fa-solid fa-route"></i> 0 / 70</div>
+        <button class="icon-btn admin" id="btnOpenAdminLogin" title="Acesso da Dona / Administrador"><i class="fa-solid fa-shield-halved"></i></button>
+        <button class="icon-btn" id="btnOpenCompanyModal" title="Cadastrar Transportadora e Motoboy"><i class="fa-solid fa-building-user"></i></button>
+      </div>
+    </header>
+
+    <!-- Barra rápida da transportadora / motoboy ativo -->
+    <div class="company-bar" id="companyBar">
+      <div class="company-info" id="companyInfoClick">
+        <i class="fa-solid fa-id-badge" style="color:#65a30d; font-size:16px;"></i>
+        <span id="activeCourierText">Toque para cadastrar <strong>Transportadora e Motoboy</strong></span>
+      </div>
+      <button class="admin-pill-btn" id="btnAdminBar"><i class="fa-solid fa-lock"></i> Dona / Admin</button>
+    </div>
+
+    <!-- Sinal Verde + Permissão de Monitoramento do Motoboy -->
+    <div class="greenlight-card">
+      <div class="greenlight-top">
+        <div class="greenlight-status">
+          <span class="dot-live" id="liveDot"></span>
+          <span id="liveStatusText">Aguardando sinal verde para iniciar o percurso</span>
+        </div>
+        <button class="btn-greenlight" id="btnToggleGreenLight">
+          <i class="fa-solid fa-traffic-light"></i> Sinal Verde: Iniciar Percurso
+        </button>
+      </div>
+      <label class="consent-row">
+        <input type="checkbox" id="chkTrackingConsent" />
+        <span>Autorizo a dona da transportadora a acompanhar meu GPS e percurso em tempo real durante a rota.</span>
+      </label>
+    </div>
+
+    <!-- Guia rápido quando aberto pelo link individual do motoboy -->
+    <div class="driver-guide-banner" id="driverGuideBanner">
+      <span>
+        <strong>Acesso do Motoboy:</strong> 1) Marque a permissão e dê <b>Sinal Verde</b> • 2) Use <b>+ Endereço</b> (com câmera) • 3) Toque <b>Otimizar (70)</b> e <b>Concluído</b> com foto.
+      </span>
+      <button class="mini-btn" id="btnHideDriverGuide">OK</button>
+    </div>
+
+    <!-- Mapa Interativo -->
+    <div class="map-card" id="mapCard">
+      <div class="map-overlay-top">
+        <div class="map-chip" id="btnCenterGps"><i class="fa-solid fa-crosshairs" style="color:#2563eb;"></i> Meu GPS</div>
+        <div style="display:flex; gap:6px;">
+          <div class="map-chip primary" id="btnFollowTop"><i class="fa-solid fa-location-arrow"></i> Seguir</div>
+          <div class="map-chip" id="btnToggleFullTop"><i class="fa-solid fa-expand" id="iconFullTop"></i></div>
+        </div>
+      </div>
+      <div class="map-overlay-bottom" id="routeInfoBar">
+        <div class="route-info-badge" id="routeInfoText"><i class="fa-solid fa-diamond-turn-right"></i> Calculando rota pelas ruas...</div>
+      </div>
+      <div id="map"></div>
+    </div>
+
+    <!-- Estatísticas + Teste Rápido -->
+    <div class="stats-grid">
+      <div class="stat-card"><div class="stat-label">Pendentes</div><div class="stat-value" id="statPending">0</div></div>
+      <div class="stat-card"><div class="stat-label">Concluídas</div><div class="stat-value done" id="statDone">0</div></div>
+      <div class="stat-card clickable" id="btnQuickTest" role="button" tabindex="0">
+        <div class="stat-label">Teste Rápido</div>
+        <div class="stat-action"><i class="fa-solid fa-bolt" style="color:#65a30d;"></i> Perto de mim</div>
+      </div>
+    </div>
+
+    <!-- Ações Rápidas -->
+    <div class="quick-bar">
+      <button class="quick-btn" id="btnAddHome"><i class="fa-solid fa-house" style="color:#2563eb;"></i> Minha Casa / Base</button>
+      <button class="quick-btn" id="btnClearDone"><i class="fa-solid fa-broom" style="color:#475569;"></i> Limpar concluídas</button>
+      <button class="quick-btn" id="btnResetBubbles"><i class="fa-solid fa-arrows-rotate"></i> Resetar balões</button>
+    </div>
+
+    <!-- Lista de Entregas -->
+    <div class="section-head">
+      <div class="section-title"><i class="fa-solid fa-list-ol" style="color:#65a30d;"></i> Lista de Entregas</div>
+      <div class="section-hint">Segure ═ ou use ▲▼ para ordenar</div>
+    </div>
+
+    <div class="delivery-list" id="deliveryList"></div>
+  </div>
+
+  <!-- Balões Flutuantes Translúcidos e Arrastáveis -->
+  <button class="float-bubble" id="bubbleOptimize" title="Otimizar até 70 rotas"><i class="fa-solid fa-wand-magic-sparkles" style="color:#65a30d;"></i> Otimizar (70)</button>
+  <button class="float-bubble accent" id="bubbleAdd" title="Adicionar Endereço"><i class="fa-solid fa-plus"></i> Endereço</button>
+  <button class="float-bubble" id="bubbleFull" title="Tela Cheia do Mapa"><i class="fa-solid fa-expand"></i> Tela Cheia</button>
+  <button class="float-bubble" id="bubbleGps" title="Seguir Rota nas Ruas"><i class="fa-solid fa-location-arrow" style="color:#65a30d;"></i> Seguir Rota</button>
+
+  <!-- Modal Adicionar Endereço / Casa + Câmera Web -->
+  <div class="modal-backdrop" id="modalBackdrop">
+    <div class="modal-box">
+      <div class="modal-title">
+        <span id="modalTitleText">Novo Endereço</span>
+        <button id="btnCloseModal" style="border:none;background:none;font-size:20px;cursor:pointer;color:#64748b;">&times;</button>
+      </div>
+
+      <div style="display:flex;gap:6px;flex-wrap:wrap;">
+        <button type="button" class="mini-btn primary" id="btnOpenCamScan"><i class="fa-solid fa-camera"></i> Ler Nome pela Câmera</button>
+        <button type="button" class="mini-btn" id="btnSearchNameWeb"><i class="fa-solid fa-magnifying-glass"></i> Buscar Nome na Web</button>
+      </div>
+
+      <div class="cam-scanner-box" id="camScannerBox">
+        <video id="camVideo" autoplay playsinline muted></video>
+        <div style="display:flex;gap:6px;justify-content:space-between;align-items:center;">
+          <span id="camHintText" style="font-size:11px;color:#cbd5e1;">Aponte para QR/código ou etiqueta do cliente</span>
+          <div style="display:flex;gap:6px;">
+            <button type="button" class="mini-btn primary" id="btnCaptureLabel">Capturar & Buscar</button>
+            <button type="button" class="mini-btn danger" id="btnStopCamScan">Fechar</button>
+          </div>
+        </div>
+        <input type="file" id="inputLabelPhoto" accept="image/*" capture="environment" style="display:none;" />
+      </div>
+
+      <div class="form-group">
+        <label>Nome do cliente ou estabelecimento</label>
+        <input type="text" id="inputName" placeholder="Ex: João, Mercado Central, Minha Casa" />
+      </div>
+
+      <div class="suggest-list" id="webSuggestList"></div>
+
+      <div class="form-group">
+        <label>Endereço completo</label>
+        <input type="text" id="inputAddress" placeholder="Ex: Av. Ítalo Adami, 1250 - Itaquaquecetuba" />
+      </div>
+
+      <div class="modal-actions">
+        <button class="btn-cancel" id="btnCancelModal">Cancelar</button>
+        <button class="btn-save" id="btnSaveAddress">Salvar Rota</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Confirmar Entrega (Foto + Nome de quem recebeu) -->
+  <div class="modal-backdrop" id="proofModal">
+    <div class="modal-box">
+      <div class="modal-title">
+        <span><i class="fa-solid fa-camera" style="color:#65a30d;"></i> Comprovante de Entrega</span>
+        <button id="btnCloseProof" style="border:none;background:none;font-size:20px;cursor:pointer;color:#64748b;">&times;</button>
+      </div>
+      <div class="form-group">
+        <label>Nome de quem recebeu o pacote</label>
+        <input type="text" id="inputReceiver" placeholder="Ex: Maria (Esposa), Porteiro Carlos..." />
+      </div>
+      <div class="form-group">
+        <label>Foto do comprovante / pacote entregue (opcional)</label>
+        <label class="photo-upload-box" for="inputPhoto">
+          <i class="fa-solid fa-camera-retro" style="font-size:22px;"></i>
+          <span id="photoLabelText">Toque para tirar foto ou escolher imagem</span>
+        </label>
+        <input type="file" id="inputPhoto" accept="image/*" capture="environment" style="display:none;" />
+        <img id="photoPreview" class="photo-preview" alt="Prévia da entrega" />
+      </div>
+      <div class="modal-actions">
+        <button class="btn-cancel" id="btnCancelProof">Cancelar</button>
+        <button class="btn-save" id="btnConfirmProof">Confirmar Entrega</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Cadastro Transportadora & Motoboy + Senha Admin -->
+  <div class="modal-backdrop" id="companyModal">
+    <div class="modal-box">
+      <div class="modal-title">
+        <span><i class="fa-solid fa-building-user" style="color:#65a30d;"></i> Transportadora & Motoboy</span>
+        <button id="btnCloseCompany" style="border:none;background:none;font-size:20px;cursor:pointer;color:#64748b;">&times;</button>
+      </div>
+      <div class="form-group"><label>Nome da Transportadora</label><input type="text" id="inputCompanyName" placeholder="Ex: SPEDY FLEX, Expresso SP..." /></div>
+      <div class="form-group"><label>Nome do Motoboy Ativo</label><input type="text" id="inputCourierName" placeholder="Ex: Daniel jr" /></div>
+      <div class="form-group"><label>Placa da Moto (opcional)</label><input type="text" id="inputPlate" placeholder="Ex: CDR6G92" /></div>
+      <div class="form-group"><label>Senha de Acesso da Dona / Admin (padrão teste: 0000)</label><input type="password" id="inputAdminPassword" placeholder="Ex: 0000" maxlength="16" /></div>
+      <div class="modal-actions">
+        <button class="btn-cancel" id="btnCancelCompany">Cancelar</button>
+        <button class="btn-save" id="btnSaveCompany">Salvar Cadastro</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Login Administrador -->
+  <div class="modal-backdrop" id="adminLoginModal">
+    <div class="modal-box">
+      <div class="modal-title">
+        <span><i class="fa-solid fa-lock" style="color:#0f172a;"></i> Acesso da Dona / Admin</span>
+        <button id="btnCloseAdminLogin" style="border:none;background:none;font-size:20px;cursor:pointer;color:#64748b;">&times;</button>
+      </div>
+      <p style="font-size:12.5px;color:#475569;">Digite a senha da transportadora para cadastrar motoboys, gerar links e acompanhar o percurso com sinal verde (teste: <strong>0000</strong>).</p>
+      <div class="form-group"><label>Senha de Administrador</label><input type="password" id="inputLoginPassword" placeholder="0000" /></div>
+      <div class="modal-actions">
+        <button class="btn-cancel" id="btnCancelAdminLogin">Cancelar</button>
+        <button class="btn-save" id="btnSubmitAdminLogin">Entrar no Painel</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Painel Administrativo (Dona da Transportadora) -->
+  <div class="modal-backdrop" id="adminPanelModal">
+    <div class="modal-box">
+      <div class="modal-title">
+        <span><i class="fa-solid fa-shield-halved" style="color:#65a30d;"></i> Painel da Dona</span>
+        <button id="btnCloseAdminPanel" style="border:none;background:none;font-size:20px;cursor:pointer;color:#64748b;">&times;</button>
+      </div>
+
+      <div class="admin-kpis" id="adminKpis"></div>
+
+      <div class="form-group" style="background:#f1f5f9;padding:10px;border-radius:14px;">
+        <label>Cadastrar / Editar Motoboy da Transportadora</label>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px;">
+          <input type="text" id="newCourierName" placeholder="Nome do motoboy" style="flex:1;min-width:140px;padding:9px;border-radius:10px;border:1px solid #cbd5e1;" />
+          <input type="text" id="newCourierPlate" placeholder="Placa (ex: CDR6G92)" style="width:125px;padding:9px;border-radius:10px;border:1px solid #cbd5e1;" />
+          <button class="mini-btn primary" id="btnAddCourier">Salvar</button>
+        </div>
+      </div>
+
+      <div>
+        <div style="font-size:13px;font-weight:800;margin-bottom:6px;">Motoboys (toque no nome para acompanhar na rua)</div>
+        <div id="adminCouriersList" style="display:flex;flex-direction:column;gap:8px;"></div>
+      </div>
+
+      <div>
+        <div style="font-size:13px;font-weight:800;margin-bottom:6px;" id="adminProofTitle">Fotos e Comprovantes Registrados</div>
+        <div class="proof-gallery" id="adminProofGallery"></div>
+      </div>
+
+      <div class="modal-actions"><button class="btn-cancel" id="btnCloseAdminPanelFooter">Fechar Painel</button></div>
+    </div>
+  </div>
+
+  <!-- Leaflet JS -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script>
+    const MAX_ROUTES = 70;
+    const PROFILE_KEY = 'rotapro_profile_v1';
+    const COURIERS_KEY = 'rotapro_couriers_v1';
+    const BUBBLES_KEY = 'rotapro_bubbles_v1';
+    const DEFAULT_CENTER = { lat: -23.4864, lng: -46.3489 };
+    const AVG_MIN_PER_STOP = 12;
+
+    // Gancho opcional para sincronização em nuvem (ex.: Firebase Realtime Database)
+    window.RotaProSync = window.RotaProSync || null;
+
+    let profile = JSON.parse(localStorage.getItem(PROFILE_KEY) || 'null');
+    if (!profile) {
+      profile = { company: 'ROTA PRO', courier: 'Daniel jr', plate: 'CDR6G92', adminPass: '0000' };
+      localStorage.setItem(PROFILE_KEY, JSON.stringify(profile));
+    } else if (!profile.adminPass) {
+      profile.adminPass = '0000';
+      localStorage.setItem(PROFILE_KEY, JSON.stringify(profile));
+    }
+
+    let couriers = JSON.parse(localStorage.getItem(COURIERS_KEY) || '[]');
+    if (couriers.length === 0) {
+      couriers = [{ id: 1, name: profile.courier || 'Daniel jr', plate: profile.plate || 'CDR6G92', token: 'moto-1', active: true, trackingConsent: false, greenLight: false, lastLocation: null, trail: [], lastSeen: null }];
+      localStorage.setItem(COURIERS_KEY, JSON.stringify(couriers));
+    } else {
+      couriers = couriers.map((c, idx) => ({
+        ...c,
+        token: c.token || `moto-${c.id || idx + 1}`,
+        trackingConsent: Boolean(c.trackingConsent),
+        greenLight: Boolean(c.greenLight),
+        lastLocation: c.lastLocation || null,
+        trail: Array.isArray(c.trail) ? c.trail : [],
+        lastSeen: c.lastSeen || null
+      }));
+      localStorage.setItem(COURIERS_KEY, JSON.stringify(couriers));
+    }
+
+    const urlParams = new URLSearchParams(window.location.search);
+    const paramCourierId = urlParams.get('courier');
+    const isDriverLinkMode = Boolean(paramCourierId);
+
+    let activeCourierId = (() => {
+      if (paramCourierId) {
+        const found = couriers.find(c => String(c.id) === String(paramCourierId));
+        if (found) {
+          couriers.forEach(c => c.active = (c.id === found.id));
+          localStorage.setItem(COURIERS_KEY, JSON.stringify(couriers));
+          return found.id;
+        }
+      }
+      const active = couriers.find(c => c.active) || couriers[0];
+      return active ? active.id : 1;
+    })();
+
+    let inspectedCourierId = activeCourierId;
+    let editingCourierId = null;
+    let userLocation = null;
+    let isHomeMode = false;
+    let isFollowMode = false;
+    let watchId = null;
+    let liveTrackWatchId = null;
+    let pendingProofIdx = null;
+    let proofTargetCourierId = activeCourierId;
+    let proofIsOwn = true;
+    let currentProofPhoto = null;
+    let selectedCoords = null;
+    let camStream = null;
+    let barcodeTimer = null;
+    let map, markersLayer, routeLine, trailLine, userMarker;
+
+    function routesKeyFor(courierId) { return `rotapro_rotas_courier_${courierId}`; }
+
+    function loadRoutesFor(courierId) {
+      const legacy = localStorage.getItem('rotapro_rotas_v1');
+      const key = routesKeyFor(courierId);
+      let data = JSON.parse(localStorage.getItem(key) || 'null');
+      if (!data && legacy) {
+        data = JSON.parse(legacy || '[]');
+        localStorage.setItem(key, JSON.stringify(data));
+      }
+      return Array.isArray(data) ? data : [];
+    }
+
+    let routes = loadRoutesFor(activeCourierId);
+
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.classList.add('show');
+      clearTimeout(window._toastTimer);
+      window._toastTimer = setTimeout(() => t.classList.remove('show'), 2800);
+    }
+
+    function saveRoutes() {
+      localStorage.setItem(routesKeyFor(activeCourierId), JSON.stringify(routes));
+      if (window.RotaProSync && typeof window.RotaProSync.pushRoutes === 'function') {
+        window.RotaProSync.pushRoutes(activeCourierId, routes);
+      }
+    }
+
+    function saveCouriers() {
+      localStorage.setItem(COURIERS_KEY, JSON.stringify(couriers));
+      if (window.RotaProSync && typeof window.RotaProSync.pushCouriers === 'function') {
+        window.RotaProSync.pushCouriers(couriers);
+      }
+    }
+
+    function buildCourierLink(courier) {
+      const base = `${window.location.origin}${window.location.pathname}`;
+      return `${base}?courier=${encodeURIComponent(courier.id)}&token=${encodeURIComponent(courier.token || 'acesso')}`;
+    }
+
+    function getActiveCourier() { return couriers.find(c => c.id === activeCourierId) || couriers[0]; }
+    function getInspectedCourier() { return couriers.find(c => c.id === inspectedCourierId) || getActiveCourier(); }
+
+    function applyGreenLightUI() {
+      const activeC = getActiveCourier();
+      const chk = document.getElementById('chkTrackingConsent');
+      const btn = document.getElementById('btnToggleGreenLight');
+      const dot = document.getElementById('liveDot');
+      const txt = document.getElementById('liveStatusText');
+      if (!activeC) return;
+
+      chk.checked = Boolean(activeC.trackingConsent);
+      const isLive = Boolean(activeC.greenLight && activeC.trackingConsent);
+      dot.classList.toggle('on', isLive);
+      btn.classList.toggle('active', isLive);
+
+      if (isLive) {
+        btn.innerHTML = `<i class="fa-solid fa-stop"></i> Encerrar Percurso`;
+        txt.textContent = `Sinal Verde ativo • Monitorando ${activeC.name}`;
+      } else {
+        btn.innerHTML = `<i class="fa-solid fa-traffic-light"></i> Sinal Verde: Iniciar Percurso`;
+        txt.textContent = activeC.trackingConsent
+          ? 'Permissão ok • Toque Sinal Verde para iniciar'
+          : 'Marque a permissão e dê Sinal Verde';
+      }
+    }
+
+    function applyProfileUI() {
+      const titleEl = document.getElementById('headerCompanyName');
+      const subEl = document.getElementById('headerSubtitle');
+      const barText = document.getElementById('activeCourierText');
+      const inspected = getInspectedCourier();
+
+      if (profile && profile.company) {
+        titleEl.textContent = profile.company.toUpperCase();
+        const cName = (inspected && inspected.name) || profile.courier || 'Motoboy';
+        const cPlate = (inspected && inspected.plate) || profile.plate || '';
+        const modeTag = inspected && inspected.id !== activeCourierId ? ' (Acompanhando)' : '';
+        subEl.textContent = `Motoboy: ${cName}${modeTag}`;
+        barText.innerHTML = `<strong>${profile.company}</strong> • ${cName}${cPlate ? ' (' + cPlate + ')' : ''}${modeTag}`;
+      }
+
+      if (isDriverLinkMode && !localStorage.getItem('rotapro_hide_driver_guide')) {
+        document.getElementById('driverGuideBanner').classList.add('show');
+      }
+      applyGreenLightUI();
+    }
+
+    function recordCourierLocation(coords, forceRecord = false) {
+      const c = getActiveCourier();
+      if (!c) return;
+      if (!forceRecord && !(c.greenLight && c.trackingConsent)) return;
+
+      c.lastLocation = { lat: coords.lat, lng: coords.lng };
+      c.lastSeen = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+      const trail = Array.isArray(c.trail) ? c.trail : [];
+      const last = trail[trail.length - 1];
+      if (!last || distanceKm(last, coords) > 0.015) {
+        trail.push({ lat: coords.lat, lng: coords.lng });
+        if (trail.length > 250) trail.shift();
+        c.trail = trail;
+      }
+      saveCouriers();
+    }
+
+    function toggleGreenLight() {
+      const c = getActiveCourier();
+      if (!c) return;
+      const consent = document.getElementById('chkTrackingConsent').checked;
+      c.trackingConsent = consent;
+
+      if (!c.greenLight) {
+        if (!consent) return showToast('Marque a permissão de monitoramento antes do Sinal Verde.');
+        if (!navigator.geolocation) return showToast('GPS não suportado neste navegador.');
+
+        c.greenLight = true;
+        c.trail = [];
+        saveCouriers();
+        applyGreenLightUI();
+        showToast('Sinal Verde! Percurso em tempo real iniciado.');
+
+        liveTrackWatchId = navigator.geolocation.watchPosition(
+          (pos) => {
+            userLocation = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+            recordCourierLocation(userLocation, true);
+            updateUserMarker();
+            drawCourierTrail();
+          },
+          () => showToast('Não foi possível ler o GPS contínuo.'),
+          { enableHighAccuracy: true, maximumAge: 2000 }
+        );
+      } else {
+        c.greenLight = false;
+        if (liveTrackWatchId !== null) { navigator.geolocation.clearWatch(liveTrackWatchId); liveTrackWatchId = null; }
+        saveCouriers();
+        applyGreenLightUI();
+        showToast('Percurso encerrado. Monitoramento pausado.');
+      }
+    }
+
+    document.getElementById('chkTrackingConsent').addEventListener('change', (e) => {
+      const c = getActiveCourier();
+      if (!c) return;
+      c.trackingConsent = e.target.checked;
+      if (!e.target.checked && c.greenLight) {
+        c.greenLight = false;
+        if (liveTrackWatchId !== null) { navigator.geolocation.clearWatch(liveTrackWatchId); liveTrackWatchId = null; }
+      }
+      saveCouriers();
+      applyGreenLightUI();
+    });
+    document.getElementById('btnToggleGreenLight').addEventListener('click', toggleGreenLight);
+
+    function initMap() {
+      map = L.map('map', { zoomControl: true, attributionControl: false }).setView([DEFAULT_CENTER.lat, DEFAULT_CENTER.lng], 13);
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(map);
+      markersLayer = L.layerGroup().addTo(map);
+      routeLine = L.polyline([], { color: '#2563eb', weight: 5, opacity: 0.85, lineJoin: 'round' }).addTo(map);
+      trailLine = L.polyline([], { color: '#16a34a', weight: 4, opacity: 0.9, dashArray: '6, 6' }).addTo(map);
+
+      setTimeout(() => map.invalidateSize(), 250);
+      setTimeout(() => map.invalidateSize(), 800);
+      window.addEventListener('resize', () => map.invalidateSize());
+
+      applyProfileUI();
+      requestGeolocation(false);
+      renderAll();
+
+      const activeC = getActiveCourier();
+      if (activeC && activeC.greenLight && activeC.trackingConsent) {
+        activeC.greenLight = false;
+        toggleGreenLight();
+      }
+    }
+
+    function requestGeolocation(centerOnFound = true) {
+      if (!navigator.geolocation) return showToast('GPS não suportado neste navegador.');
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          userLocation = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+          recordCourierLocation(userLocation, false);
+          updateUserMarker();
+          if (centerOnFound) {
+            map.setView([userLocation.lat, userLocation.lng], 15);
+            showToast('GPS conectado! Localização atualizada.');
+          }
+        },
+        () => { if (centerOnFound) showToast('Permissão de GPS negada. Usando SP como base.'); },
+        { enableHighAccuracy: true, timeout: 8000 }
+      );
+    }
+
+    function updateUserMarker() {
+      const inspected = getInspectedCourier();
+      const isOwn = inspected && inspected.id === activeCourierId;
+      const canShow = isOwn ? true : Boolean(inspected && inspected.trackingConsent && inspected.lastLocation);
+      const loc = isOwn ? userLocation : (canShow ? inspected.lastLocation : null);
+
+      if (!loc || !map) {
+        if (userMarker) { map.removeLayer(userMarker); userMarker = null; }
+        return;
+      }
+
+      const isLive = Boolean(inspected && inspected.greenLight && inspected.trackingConsent);
+      const icon = L.divIcon({ className: '', html: `<div class="user-gps-dot ${isLive ? 'live' : ''}"></div>`, iconSize: [18, 18], iconAnchor: [9, 9] });
+      if (userMarker) { userMarker.setLatLng([loc.lat, loc.lng]); userMarker.setIcon(icon); }
+      else userMarker = L.marker([loc.lat, loc.lng], { icon }).addTo(map);
+
+      const label = isOwn
+        ? `<b>Você está aqui</b>${isLive ? ' • Sinal Verde' : ''}`
+        : `<b>${inspected.name}</b><br>${isLive ? 'Em percurso' : 'Parado'} • GPS: ${inspected.lastSeen || 'agora'}`;
+      userMarker.bindPopup(label);
+    }
+
+    function drawCourierTrail() {
+      const inspected = getInspectedCourier();
+      if (!inspected || !inspected.trackingConsent || !Array.isArray(inspected.trail)) {
+        trailLine.setLatLngs([]);
+        return;
+      }
+      trailLine.setLatLngs(inspected.trail.map(pt => [pt.lat, pt.lng]));
+    }
+
+    async function drawStreetRoute(showAlert = false) {
+      const inspected = getInspectedCourier();
+      const viewedRoutes = loadRoutesFor(inspected ? inspected.id : activeCourierId);
+      const pending = viewedRoutes.filter(r => !r.done);
+      const infoBar = document.getElementById('routeInfoBar');
+      const infoText = document.getElementById('routeInfoText');
+
+      if (pending.length === 0) {
+        routeLine.setLatLngs([]);
+        infoBar.classList.remove('show');
+        return;
+      }
+
+      const startPt = (inspected && inspected.id === activeCourierId)
+        ? userLocation
+        : ((inspected && inspected.trackingConsent && inspected.lastLocation) || null);
+
+      const waypoints = [];
+      if (startPt) waypoints.push(startPt);
+      pending.slice(0, 25).forEach(p => waypoints.push({ lat: p.lat, lng: p.lng }));
+      if (waypoints.length < 2) return;
+
+      const coordsStr = waypoints.map(pt => `${pt.lng},${pt.lat}`).join(';');
+      try {
+        infoBar.classList.add('show');
+        infoText.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> Traçando rota pelas ruas...`;
+        const res = await fetch(`https://router.project-osrm.org/route/v1/driving/${coordsStr}?overview=full&geometries=geojson`);
+        const data = await res.json();
+        if (data.code === 'Ok' && data.routes && data.routes.length > 0) {
+          const r = data.routes[0];
+          routeLine.setStyle({ dashArray: null, color: '#2563eb', weight: 5 });
+          routeLine.setLatLngs(r.geometry.coordinates.map(c => [c[1], c[0]]));
+          const km = (r.distance / 1000).toFixed(1);
+          const min = Math.max(1, Math.round(r.duration / 60));
+          infoText.innerHTML = `<i class="fa-solid fa-diamond-turn-right"></i> Rota real: <span>${km} km</span> • <span>${min} min</span>`;
+          if (showAlert) showToast(`Rota traçada pelas ruas (${km} km)!`);
+          return;
+        }
+      } catch (e) {}
+
+      routeLine.setStyle({ dashArray: '8, 8', color: '#65a30d', weight: 4 });
+      routeLine.setLatLngs(waypoints.map(p => [p.lat, p.lng]));
+      infoText.innerHTML = `<i class="fa-solid fa-route"></i> Rota estimada (${pending.length} paradas)`;
+    }
+
+    function toggleFollowGps() {
+      isFollowMode = !isFollowMode;
+      const topBtn = document.getElementById('btnFollowTop');
+      if (isFollowMode) {
+        topBtn.classList.add('active-gps');
+        toggleFullscreen(true);
+        drawStreetRoute(true);
+        if (navigator.geolocation) {
+          watchId = navigator.geolocation.watchPosition(
+            (pos) => {
+              userLocation = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+              recordCourierLocation(userLocation, false);
+              updateUserMarker();
+              drawCourierTrail();
+              map.setView([userLocation.lat, userLocation.lng], 16, { animate: true });
+            },
+            () => showToast('Ative o GPS do celular para seguir.'),
+            { enableHighAccuracy: true, maximumAge: 2500 }
+          );
+          showToast('Modo Seguir Rota ativado!');
+        }
+      } else {
+        topBtn.classList.remove('active-gps');
+        if (watchId !== null) { navigator.geolocation.clearWatch(watchId); watchId = null; }
+        showToast('Modo Seguir Rota pausado.');
+      }
+    }
+
+    function toggleFullscreen(forceState = null) {
+      const card = document.getElementById('mapCard');
+      const icon = document.getElementById('iconFullTop');
+      const willOpen = forceState !== null ? forceState : !card.classList.contains('fullscreen');
+      card.classList.toggle('fullscreen', willOpen);
+      icon.className = willOpen ? 'fa-solid fa-compress' : 'fa-solid fa-expand';
+      setTimeout(() => map.invalidateSize(), 200);
+      setTimeout(() => map.invalidateSize(), 500);
+    }
+
+    function distanceKm(a, b) {
+      const R = 6371;
+      const dLat = (b.lat - a.lat) * Math.PI / 180;
+      const dLng = (b.lng - a.lng) * Math.PI / 180;
+      const x = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * Math.PI / 180) * Math.cos(b.lat * Math.PI / 180) * Math.sin(dLng / 2) ** 2;
+      return R * 2 * Math.atan2(Math.sqrt(x), Math.sqrt(1 - x));
+    }
+
+    function optimizeRoutes() {
+      const pending = routes.filter(r => !r.done);
+      const done = routes.filter(r => r.done);
+      if (pending.length < 2) return showToast('Adicione pelo menos 2 rotas pendentes para otimizar.');
+
+      let current = userLocation || { lat: pending[0].lat, lng: pending[0].lng };
+      const sorted = [];
+      const pool = [...pending];
+      while (pool.length > 0) {
+        let bestIdx = 0, bestDist = Infinity;
+        for (let i = 0; i < pool.length; i++) {
+          const d = distanceKm(current, pool[i]);
+          if (d < bestDist) { bestDist = d; bestIdx = i; }
+        }
+        const next = pool.splice(bestIdx, 1)[0];
+        sorted.push(next);
+        current = next;
+      }
+      routes = [...sorted, ...done];
+      saveRoutes(); renderAll(); drawStreetRoute(true);
+      showToast('Rotas otimizadas por proximidade!');
+    }
+
+    function runQuickTest() {
+      const base = userLocation || DEFAULT_CENTER;
+      const samples = [
+        { name: 'Cliente Rápido 1', address: 'Ponto próximo ao seu GPS (Norte)', dLat: 0.0085, dLng: 0.0062 },
+        { name: 'Mercado / Loja 2', address: 'Ponto próximo ao seu GPS (Leste)', dLat: 0.0032, dLng: 0.0115 },
+        { name: 'Entrega Residencial 3', address: 'Ponto próximo ao seu GPS (Sul)', dLat: -0.0074, dLng: 0.0041 },
+        { name: 'Condomínio Parque 4', address: 'Ponto próximo ao seu GPS (Oeste)', dLat: -0.0048, dLng: -0.0096 },
+        { name: 'Minha Casa / Base', address: 'Ponto de retorno próximo ao GPS', dLat: 0.0018, dLng: -0.0042, isHome: true }
+      ];
+      let added = 0;
+      samples.forEach(s => {
+        if (routes.length >= MAX_ROUTES) return;
+        routes.push({ id: Date.now() + Math.random(), name: s.name, address: s.address, lat: base.lat + s.dLat, lng: base.lng + s.dLng, isHome: !!s.isHome, done: false });
+        added++;
+      });
+      saveRoutes(); renderAll(); drawStreetRoute(false);
+      showToast(`${added} rotas criadas perto do seu GPS!`);
+    }
+
+    async function searchAddressesOnWeb(query) {
+      const trimmed = (query || '').trim();
+      if (!trimmed) return [];
+      const bias = userLocation || DEFAULT_CENTER;
+      const viewbox = `${bias.lng - 0.35},${bias.lat + 0.35},${bias.lng + 0.35},${bias.lat - 0.35}`;
+      try {
+        const res = await fetch(
+          `https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&limit=5&countrycodes=br&viewbox=${encodeURIComponent(viewbox)}&q=${encodeURIComponent(trimmed)}`
+        );
+        const data = await res.json();
+        return Array.isArray(data) ? data : [];
+      } catch (e) {
+        return [];
+      }
+    }
+
+    async function geocodeAddress(query) {
+      const results = await searchAddressesOnWeb(query);
+      if (results.length > 0) return { lat: parseFloat(results[0].lat), lng: parseFloat(results[0].lon) };
+      const base = userLocation || DEFAULT_CENTER;
+      return { lat: base.lat + (Math.random() - 0.5) * 0.02, lng: base.lng + (Math.random() - 0.5) * 0.02 };
+    }
+
+    function renderSuggestions(results) {
+      const box = document.getElementById('webSuggestList');
+      box.innerHTML = '';
+      if (!results || results.length === 0) return;
+
+      results.forEach(r => {
+        const title = r.name || (r.display_name || '').split(',')[0] || 'Local encontrado';
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'suggest-item';
+        btn.innerHTML = `<strong>${title}</strong><small>${r.display_name}</small>`;
+        btn.onclick = () => {
+          const nameInput = document.getElementById('inputName');
+          if (!nameInput.value.trim()) nameInput.value = title;
+          document.getElementById('inputAddress').value = r.display_name;
+          selectedCoords = { lat: parseFloat(r.lat), lng: parseFloat(r.lon) };
+          box.innerHTML = '';
+          showToast('Endereço selecionado da web!');
+        };
+        box.appendChild(btn);
+      });
+    }
+
+    async function handleNameWebSearch() {
+      const nameVal = document.getElementById('inputName').value.trim();
+      const addrVal = document.getElementById('inputAddress').value.trim();
+      const q = nameVal || addrVal;
+      if (!q) return showToast('Digite ou leia um nome para buscar na web.');
+      showToast('Buscando endereços na web...');
+      const results = await searchAddressesOnWeb(q);
+      if (results.length === 0) return showToast('Nenhum endereço encontrado. Tente incluir o bairro/cidade.');
+      renderSuggestions(results);
+    }
+
+    async function startCameraScanner() {
+      const box = document.getElementById('camScannerBox');
+      const video = document.getElementById('camVideo');
+      const hint = document.getElementById('camHintText');
+      box.classList.add('open');
+
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        document.getElementById('inputLabelPhoto').click();
+        return;
+      }
+
+      try {
+        camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
+        video.srcObject = camStream;
+        hint.textContent = 'Aponte para QR/código ou etiqueta do cliente';
+
+        if ('BarcodeDetector' in window) {
+          const detector = new BarcodeDetector({ formats: ['qr_code', 'code_128', 'ean_13'] });
+          barcodeTimer = setInterval(async () => {
+            if (!video.videoWidth) return;
+            try {
+              const codes = await detector.detect(video);
+              if (codes && codes.length > 0 && codes[0].rawValue) {
+                const raw = codes[0].rawValue.trim();
+                document.getElementById('inputName').value = raw;
+                stopCameraScanner();
+                await handleNameWebSearch();
+              }
+            } catch (e) {}
+          }, 900);
+        }
+      } catch (e) {
+        hint.textContent = 'Câmera ao vivo bloqueada; abrindo foto...';
+        document.getElementById('inputLabelPhoto').click();
+      }
+    }
+
+    function stopCameraScanner() {
+      if (barcodeTimer) { clearInterval(barcodeTimer); barcodeTimer = null; }
+      if (camStream) { camStream.getTracks().forEach(t => t.stop()); camStream = null; }
+      document.getElementById('camScannerBox').classList.remove('open');
+    }
+
+    document.getElementById('btnOpenCamScan').addEventListener('click', startCameraScanner);
+    document.getElementById('btnStopCamScan').addEventListener('click', stopCameraScanner);
+    document.getElementById('btnSearchNameWeb').addEventListener('click', handleNameWebSearch);
+
+    document.getElementById('btnCaptureLabel').addEventListener('click', async () => {
+      const video = document.getElementById('camVideo');
+      if (!video.videoWidth) return document.getElementById('inputLabelPhoto').click();
+      const canvas = document.createElement('canvas');
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+      canvas.getContext('2d').drawImage(video, 0, 0);
+      stopCameraScanner();
+      const nameVal = document.getElementById('inputName').value.trim();
+      if (!nameVal) {
+        document.getElementById('inputName').focus();
+        return showToast('Foto capturada! Digite ou cole o nome lido para buscar.');
+      }
+      await handleNameWebSearch();
+    });
+
+    document.getElementById('inputLabelPhoto').addEventListener('change', () => {
+      stopCameraScanner();
+      const nameVal = document.getElementById('inputName').value.trim();
+      if (nameVal) handleNameWebSearch();
+      else {
+        document.getElementById('inputName').focus();
+        showToast('Foto anexada! Digite o nome da etiqueta para buscar.');
+      }
+    });
+
+    function renderAll() {
+      const inspected = getInspectedCourier();
+      const isViewingOwn = inspected && inspected.id === activeCourierId;
+      const viewRoutes = isViewingOwn ? routes : loadRoutesFor(inspected.id);
+
+      const list = document.getElementById('deliveryList');
+      list.innerHTML = '';
+
+      const pendingCount = viewRoutes.filter(r => !r.done).length;
+      const doneCount = viewRoutes.filter(r => r.done).length;
+
+      document.getElementById('statPending').textContent = pendingCount;
+      document.getElementById('statDone').textContent = doneCount;
+      document.getElementById('routeCounter').innerHTML = `<i class="fa-solid fa-route"></i> ${viewRoutes.length} / ${MAX_ROUTES}`;
+
+      markersLayer.clearLayers();
+      updateUserMarker();
+      drawCourierTrail();
+      const latlngs = [];
+
+      if (viewRoutes.length === 0) {
+        list.innerHTML = `<div class="empty-state">Nenhuma entrega na lista de <b>${inspected ? inspected.name : 'motoboy'}</b>.<br>Toque em <b>+ Endereço</b> ou em <b>Teste Rápido</b> para começar!</div>`;
+        routeLine.setLatLngs([]);
+        document.getElementById('routeInfoBar').classList.remove('show');
+        return;
+      }
+
+      viewRoutes.forEach((item, index) => {
+        const num = index + 1;
+        const pinClass = item.done ? 'done-pin' : (item.isHome ? 'home-pin' : '');
+        const pinIcon = L.divIcon({ className: '', html: `<div class="custom-pin ${pinClass}"><span>${item.isHome ? 'H' : num}</span></div>`, iconSize: [30, 30], iconAnchor: [15, 30] });
+        const marker = L.marker([item.lat, item.lng], { icon: pinIcon }).addTo(markersLayer);
+        marker.bindPopup(`<b>#${num} ${item.name}</b><br>${item.address}`);
+        if (!item.done) latlngs.push([item.lat, item.lng]);
+
+        const card = document.createElement('div');
+        card.className = `delivery-card ${item.done ? 'done-card' : ''}`;
+        card.dataset.index = index;
+
+        const wazeUrl = `https://waze.com/ul?ll=${item.lat},${item.lng}&navigate=yes`;
+        const mapsUrl = `https://www.google.com/maps/dir/?api=1&destination=${item.lat},${item.lng}`;
+
+        let proofHtml = '';
+        if (item.done && (item.receiver || item.photo)) {
+          proofHtml = `
+            <div class="proof-box">
+              ${item.photo ? `<img src="${item.photo}" class="proof-thumb" alt="Comprovante" onclick="window.open(this.src)" />` : `<i class="fa-solid fa-circle-check" style="color:#059669;font-size:22px;"></i>`}
+              <div class="proof-meta">
+                <strong>Recebido por: ${item.receiver || 'Confirmado'}</strong>
+                <small>${item.courierName ? 'Motoboy: ' + item.courierName + ' • ' : ''}${item.doneAt || ''}</small>
+              </div>
+            </div>
+          `;
+        }
+
+        card.innerHTML = `
+          <div class="left-col">
+            <div class="order-badge ${item.done ? 'done' : (item.isHome ? 'home' : '')}">${item.isHome ? '<i class="fa-solid fa-house" style="font-size:14px;"></i>' : num}</div>
+            <div class="reorder-controls">
+              <button class="move-btn" data-move="up" data-idx="${index}" title="Subir"><i class="fa-solid fa-chevron-up"></i></button>
+              <div class="drag-handle" data-idx="${index}" title="Segure e arraste"><i class="fa-solid fa-grip-lines"></i></div>
+              <button class="move-btn" data-move="down" data-idx="${index}" title="Descer"><i class="fa-solid fa-chevron-down"></i></button>
+            </div>
+          </div>
+          <div class="card-body">
+            <div class="card-top">
+              <div>
+                <div class="dest-name">${item.name}</div>
+                <div class="dest-addr">${item.address}</div>
+              </div>
+              <button class="del-btn" data-del="${index}" title="Remover"><i class="fa-solid fa-trash-can"></i></button>
+            </div>
+            ${proofHtml}
+            <div class="card-actions">
+              <div class="nav-group">
+                <a class="nav-btn waze" href="${wazeUrl}" target="_blank" rel="noopener"><i class="fa-brands fa-waze"></i> Waze</a>
+                <a class="nav-btn maps" href="${mapsUrl}" target="_blank" rel="noopener"><i class="fa-solid fa-map-location-dot"></i> Maps</a>
+              </div>
+              <button class="done-btn ${item.done ? 'is-done' : ''}" data-done="${index}">
+                <i class="fa-solid ${item.done ? 'fa-rotate-left' : 'fa-camera'}"></i>
+                ${item.done ? 'Reabrir' : 'Concluído'}
+              </button>
+            </div>
+          </div>
+        `;
+        list.appendChild(card);
+      });
+
+      if (latlngs.length > 0 && !isFollowMode) map.fitBounds(L.latLngBounds(latlngs), { padding: [35, 35], maxZoom: 15 });
+      else if (inspected && inspected.trackingConsent && inspected.lastLocation) map.setView([inspected.lastLocation.lat, inspected.lastLocation.lng], 14);
+
+      drawStreetRoute(false);
+      attachListEvents(isViewingOwn, inspected.id);
+    }
+
+    function attachListEvents(isViewingOwn, targetCourierId) {
+      const targetRoutes = isViewingOwn ? routes : loadRoutesFor(targetCourierId);
+      const commit = () => {
+        localStorage.setItem(routesKeyFor(targetCourierId), JSON.stringify(targetRoutes));
+        if (isViewingOwn) { routes = targetRoutes; saveRoutes(); }
+        renderAll();
+      };
+
+      document.querySelectorAll('[data-del]').forEach(btn => { btn.onclick = () => { targetRoutes.splice(Number(btn.dataset.del), 1); commit(); }; });
+      document.querySelectorAll('[data-done]').forEach(btn => {
+        btn.onclick = () => {
+          const i = Number(btn.dataset.done);
+          if (targetRoutes[i].done) { targetRoutes[i].done = false; commit(); }
+          else openProofModal(i, targetCourierId, isViewingOwn);
+        };
+      });
+      document.querySelectorAll('[data-move]').forEach(btn => {
+        btn.onclick = () => {
+          const i = Number(btn.dataset.idx);
+          const target = btn.dataset.move === 'up' ? i - 1 : i + 1;
+          if (target < 0 || target >= targetRoutes.length) return;
+          const moved = targetRoutes.splice(i, 1)[0];
+          targetRoutes.splice(target, 0, moved);
+          commit();
+        };
+      });
+      document.querySelectorAll('.drag-handle').forEach(handle => {
+        let startIdx = null, currentOverIdx = null, activeCard = null;
+        const onStart = () => { startIdx = Number(handle.dataset.idx); currentOverIdx = startIdx; activeCard = handle.closest('.delivery-card'); activeCard.classList.add('dragging'); if (navigator.vibrate) navigator.vibrate(25); };
+        const onMove = (clientY) => {
+          if (startIdx === null) return;
+          const cards = [...document.querySelectorAll('.delivery-card')];
+          cards.forEach(c => c.classList.remove('drag-over'));
+          for (let c of cards) {
+            const rect = c.getBoundingClientRect();
+            if (clientY >= rect.top && clientY <= rect.bottom) { const idx = Number(c.dataset.index); if (idx !== startIdx) { c.classList.add('drag-over'); currentOverIdx = idx; } break; }
+          }
+        };
+        const onEnd = () => {
+          if (startIdx === null) return;
+          if (activeCard) activeCard.classList.remove('dragging');
+          document.querySelectorAll('.delivery-card').forEach(c => c.classList.remove('drag-over'));
+          if (currentOverIdx !== null && currentOverIdx !== startIdx) {
+            const moved = targetRoutes.splice(startIdx, 1)[0];
+            targetRoutes.splice(currentOverIdx, 0, moved);
+            commit(); showToast('Ordem da rota atualizada!');
+          }
+          startIdx = null; currentOverIdx = null; activeCard = null;
+        };
+        handle.addEventListener('touchstart', (e) => { e.preventDefault(); onStart(); }, { passive: false });
+        handle.addEventListener('touchmove', (e) => { e.preventDefault(); onMove(e.touches[0].clientY); }, { passive: false });
+        handle.addEventListener('touchend', onEnd);
+        handle.addEventListener('mousedown', (e) => {
+          e.preventDefault(); onStart();
+          const mm = (ev) => onMove(ev.clientY);
+          const mu = () => { window.removeEventListener('mousemove', mm); window.removeEventListener('mouseup', mu); onEnd(); };
+          window.addEventListener('mousemove', mm); window.addEventListener('mouseup', mu);
+        });
+      });
+    }
+
+    function openProofModal(idx, targetCourierId = activeCourierId, isOwn = true) {
+      pendingProofIdx = idx; proofTargetCourierId = targetCourierId; proofIsOwn = isOwn; currentProofPhoto = null;
+      document.getElementById('inputReceiver').value = ''; document.getElementById('inputPhoto').value = '';
+      document.getElementById('photoPreview').style.display = 'none';
+      document.getElementById('photoLabelText').textContent = 'Toque para tirar foto ou escolher imagem';
+      document.getElementById('proofModal').classList.add('open');
+    }
+    function closeProofModal() { document.getElementById('proofModal').classList.remove('open'); pendingProofIdx = null; }
+
+    document.getElementById('inputPhoto').addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        currentProofPhoto = ev.target.result;
+        const preview = document.getElementById('photoPreview');
+        preview.src = currentProofPhoto; preview.style.display = 'block';
+        document.getElementById('photoLabelText').textContent = 'Foto carregada! Toque para trocar';
+      };
+      reader.readAsDataURL(file);
+    });
+
+    document.getElementById('btnCloseProof').addEventListener('click', closeProofModal);
+    document.getElementById('btnCancelProof').addEventListener('click', closeProofModal);
+    document.getElementById('btnConfirmProof').addEventListener('click', () => {
+      if (pendingProofIdx === null) return;
+      const receiver = document.getElementById('inputReceiver').value.trim();
+      if (!receiver) return showToast('Digite o nome de quem recebeu!');
+      const targetCourier = couriers.find(c => c.id === proofTargetCourierId) || getActiveCourier();
+      const targetRoutes = proofIsOwn ? routes : loadRoutesFor(proofTargetCourierId);
+
+      targetRoutes[pendingProofIdx].done = true;
+      targetRoutes[pendingProofIdx].receiver = receiver;
+      targetRoutes[pendingProofIdx].photo = currentProofPhoto;
+      targetRoutes[pendingProofIdx].courierName = (targetCourier && targetCourier.name) || '';
+      targetRoutes[pendingProofIdx].doneAt = new Date().toLocaleString('pt-BR');
+
+      localStorage.setItem(routesKeyFor(proofTargetCourierId), JSON.stringify(targetRoutes));
+      if (proofIsOwn) { routes = targetRoutes; saveRoutes(); }
+      closeProofModal(); renderAll(); showToast('Entrega confirmada com comprovante!');
+    });
+
+    function openCompanyModal() {
+      const activeC = getActiveCourier();
+      document.getElementById('inputCompanyName').value = (profile && profile.company) || '';
+      document.getElementById('inputCourierName').value = (activeC && activeC.name) || (profile && profile.courier) || '';
+      document.getElementById('inputPlate').value = (activeC && activeC.plate) || (profile && profile.plate) || '';
+      document.getElementById('inputAdminPassword').value = (profile && profile.adminPass) || '0000';
+      document.getElementById('companyModal').classList.add('open');
+    }
+    function closeCompanyModal() { document.getElementById('companyModal').classList.remove('open'); }
+
+    document.getElementById('btnOpenCompanyModal').addEventListener('click', openCompanyModal);
+    document.getElementById('companyInfoClick').addEventListener('click', openCompanyModal);
+    document.getElementById('btnCloseCompany').addEventListener('click', closeCompanyModal);
+    document.getElementById('btnCancelCompany').addEventListener('click', closeCompanyModal);
+    document.getElementById('btnSaveCompany').addEventListener('click', () => {
+      const company = document.getElementById('inputCompanyName').value.trim();
+      const courier = document.getElementById('inputCourierName').value.trim();
+      const plate = document.getElementById('inputPlate').value.trim().toUpperCase();
+      const adminPass = (document.getElementById('inputAdminPassword').value.trim() || '0000');
+      if (!company) return showToast('Informe o nome da transportadora.');
+
+      profile = { company, courier, plate, adminPass };
+      localStorage.setItem(PROFILE_KEY, JSON.stringify(profile));
+      if (courier) {
+        const active = getActiveCourier();
+        if (active) { active.name = courier; active.plate = plate || active.plate; }
+        saveCouriers();
+      }
+      applyProfileUI(); closeCompanyModal(); showToast(`Cadastro salvo! Senha Admin: ${adminPass}`);
+    });
+
+    function openAdminLogin() {
+      document.getElementById('inputLoginPassword').value = '';
+      document.getElementById('adminLoginModal').classList.add('open');
+      setTimeout(() => document.getElementById('inputLoginPassword').focus(), 100);
+    }
+    function closeAdminLogin() { document.getElementById('adminLoginModal').classList.remove('open'); }
+
+    document.getElementById('btnOpenAdminLogin').addEventListener('click', openAdminLogin);
+    document.getElementById('btnAdminBar').addEventListener('click', openAdminLogin);
+    document.getElementById('btnCloseAdminLogin').addEventListener('click', closeAdminLogin);
+    document.getElementById('btnCancelAdminLogin').addEventListener('click', closeAdminLogin);
+
+    document.getElementById('btnSubmitAdminLogin').addEventListener('click', () => {
+      const typed = document.getElementById('inputLoginPassword').value.trim();
+      const expected = (profile && profile.adminPass) || '0000';
+      if (typed !== expected) return showToast('Senha de administrador incorreta!');
+      closeAdminLogin(); renderAdminPanel(); document.getElementById('adminPanelModal').classList.add('open');
+    });
+
+    function renderAdminPanel() {
+      const inspected = getInspectedCourier();
+      const cRoutes = loadRoutesFor(inspected ? inspected.id : activeCourierId);
+      const total = cRoutes.length;
+      const done = cRoutes.filter(r => r.done).length;
+      const pending = total - done;
+      const pct = total > 0 ? Math.round((done / total) * 100) : 0;
+      const etaMin = pending * AVG_MIN_PER_STOP;
+      const etaText = etaMin >= 60 ? `${Math.floor(etaMin / 60)}h ${etaMin % 60}min` : `${etaMin} min`;
+      const nextPendingIdx = cRoutes.findIndex(r => !r.done);
+      const etapaText = total === 0 ? 'Sem rota' : (nextPendingIdx === -1 ? 'Concluída 100%' : `Parada ${nextPendingIdx + 1} de ${total}`);
+
+      document.getElementById('adminKpis').innerHTML = `
+        <div class="admin-kpi"><small>MOTOBOY EM FOCO</small><strong>${inspected ? inspected.name : '-'}</strong></div>
+        <div class="admin-kpi"><small>ETAPA ATUAL</small><strong>${etapaText}</strong></div>
+        <div class="admin-kpi"><small>PROGRESSO</small><strong>${done}/${total} (${pct}%)</strong></div>
+        <div class="admin-kpi"><small>TEMPO RESTANTE</small><strong>${pending === 0 ? 'Finalizado' : etaText}</strong></div>
+      `;
+
+      const cList = document.getElementById('adminCouriersList');
+      cList.innerHTML = '';
+      couriers.forEach(c => {
+        const listC = loadRoutesFor(c.id);
+        const doneC = listC.filter(r => r.done).length;
+        const nextIdx = listC.findIndex(r => !r.done);
+        const etapaC = listC.length === 0 ? 'Sem rota' : (nextIdx === -1 ? 'Concluída' : `Parada ${nextIdx + 1}/${listC.length}`);
+        const shareLink = buildCourierLink(c);
+        const waText = encodeURIComponent(`Olá ${c.name}, acesse o otimizador de rotas da ${profile.company || 'transportadora'}: ${shareLink}`);
+        const isSelected = inspected && inspected.id === c.id;
+        const statusBadge = (c.greenLight && c.trackingConsent)
+          ? '<span class="badge-active">SINAL VERDE</span>'
+          : (c.trackingConsent ? '<span class="badge-warn">AGUARDANDO SINAL</span>' : '<span class="badge-warn">SEM PERMISSÃO</span>');
+
+        const div = document.createElement('div');
+        div.className = `courier-card ${isSelected ? 'selected' : ''}`;
+        div.innerHTML = `
+          <div class="courier-row">
+            <div>
+              <button class="courier-name-btn" data-track="${c.id}" title="Clique para acompanhar na rua">
+                <i class="fa-solid fa-location-crosshairs" style="color:#65a30d;"></i> ${c.name}
+              </button>
+              <span style="font-size:11px;color:#64748b;">${c.plate || ''}</span>
+              ${statusBadge}
+            </div>
+            <div style="display:flex;gap:4px;flex-wrap:wrap;">
+              <button class="mini-btn primary" data-track="${c.id}">Acompanhar</button>
+              <button class="mini-btn" data-edit="${c.id}">Editar</button>
+              ${couriers.length > 1 ? `<button class="mini-btn danger" data-rm="${c.id}">Excluir</button>` : ''}
+            </div>
+          </div>
+          <div style="font-size:11px;color:#475569;">Etapa: <strong>${etapaC}</strong> • Entregas: ${doneC}/${listC.length} • GPS: ${c.trackingConsent ? (c.lastSeen || 'aguardando') : 'bloqueado pelo motoboy'}</div>
+          <div class="link-box">
+            <span>${shareLink}</span>
+            <div style="display:flex;gap:4px;flex-shrink:0;">
+              <button class="mini-btn" data-copy="${c.id}"><i class="fa-regular fa-copy"></i> Copiar</button>
+              <a class="mini-btn whatsapp" href="https://wa.me/?text=${waText}" target="_blank" rel="noopener"><i class="fa-brands fa-whatsapp"></i></a>
+            </div>
+          </div>
+        `;
+        cList.appendChild(div);
+      });
+
+      cList.querySelectorAll('[data-track]').forEach(btn => {
+        btn.onclick = () => {
+          const id = Number(btn.dataset.track);
+          inspectedCourierId = id;
+          couriers.forEach(c => c.active = (c.id === id));
+          const chosen = couriers.find(c => c.id === id);
+          if (chosen) { profile.courier = chosen.name; profile.plate = chosen.plate; localStorage.setItem(PROFILE_KEY, JSON.stringify(profile)); }
+          saveCouriers(); applyProfileUI(); renderAll(); renderAdminPanel();
+          showToast(`Acompanhando ${chosen ? chosen.name : 'motoboy'} na rua!`);
+        };
+      });
+
+      cList.querySelectorAll('[data-copy]').forEach(btn => {
+        btn.onclick = async () => {
+          const c = couriers.find(x => x.id === Number(btn.dataset.copy));
+          if (!c) return;
+          try { await navigator.clipboard.writeText(buildCourierLink(c)); } catch (e) {}
+          showToast(`Link de ${c.name} copiado!`);
+        };
+      });
+
+      cList.querySelectorAll('[data-edit]').forEach(btn => {
+        btn.onclick = () => {
+          const c = couriers.find(x => x.id === Number(btn.dataset.edit));
+          if (!c) return;
+          editingCourierId = c.id;
+          document.getElementById('newCourierName').value = c.name;
+          document.getElementById('newCourierPlate').value = c.plate || '';
+          document.getElementById('btnAddCourier').textContent = 'Atualizar';
+        };
+      });
+
+      cList.querySelectorAll('[data-rm]').forEach(btn => {
+        btn.onclick = () => {
+          const id = Number(btn.dataset.rm);
+          couriers = couriers.filter(c => c.id !== id);
+          if (!couriers.some(c => c.active) && couriers[0]) couriers[0].active = true;
+          inspectedCourierId = (couriers.find(c => c.active) || couriers[0]).id;
+          saveCouriers(); applyProfileUI(); renderAdminPanel();
+        };
+      });
+
+      document.getElementById('adminProofTitle').textContent = `Fotos e Comprovantes — ${inspected ? inspected.name : 'Motoboy'}`;
+      const gallery = document.getElementById('adminProofGallery');
+      gallery.innerHTML = '';
+      const proofs = cRoutes.filter(r => r.done && (r.photo || r.receiver));
+      if (proofs.length === 0) gallery.innerHTML = `<div style="font-size:12px;color:#64748b;">Nenhuma entrega concluída com comprovante ainda.</div>`;
+      else {
+        proofs.forEach(p => {
+          const item = document.createElement('div');
+          item.className = 'proof-item';
+          item.innerHTML = `
+            ${p.photo ? `<img src="${p.photo}" onclick="window.open(this.src)" />` : `<div style="height:78px;background:#e2e8f0;border-radius:8px;display:flex;align-items:center;justify-content:center;margin-bottom:4px;"><i class="fa-solid fa-user-check"></i></div>`}
+            <div><strong>${p.name}</strong></div>
+            <div style="color:#166534;">Recebeu: ${p.receiver || '-'}</div>
+            <div style="color:#64748b;">${p.doneAt || ''}</div>
+          `;
+          gallery.appendChild(item);
+        });
+      }
+    }
+
+    document.getElementById('btnAddCourier').addEventListener('click', () => {
+      const name = document.getElementById('newCourierName').value.trim();
+      const plate = document.getElementById('newCourierPlate').value.trim().toUpperCase();
+      if (!name) return showToast('Digite o nome do motoboy.');
+
+      if (editingCourierId !== null) {
+        const c = couriers.find(x => x.id === editingCourierId);
+        if (c) { c.name = name; c.plate = plate; }
+        editingCourierId = null;
+        document.getElementById('btnAddCourier').textContent = 'Salvar';
+      } else {
+        const newId = Date.now();
+        couriers.push({ id: newId, name, plate, token: 'moto-' + Math.random().toString(36).slice(2, 7), active: couriers.length === 0, trackingConsent: false, greenLight: false, lastLocation: null, trail: [], lastSeen: null });
+        inspectedCourierId = newId;
+      }
+      document.getElementById('newCourierName').value = '';
+      document.getElementById('newCourierPlate').value = '';
+      saveCouriers(); applyProfileUI(); renderAdminPanel(); showToast('Motoboy salvo e link gerado!');
+    });
+
+    const closeAdminPanel = () => { editingCourierId = null; document.getElementById('adminPanelModal').classList.remove('open'); };
+    document.getElementById('btnCloseAdminPanel').addEventListener('click', closeAdminPanel);
+    document.getElementById('btnCloseAdminPanelFooter').addEventListener('click', closeAdminPanel);
+
+    function openModal(home = false) {
+      if (routes.length >= MAX_ROUTES) return showToast('Limite máximo de 70 rotas atingido!');
+      isHomeMode = home; selectedCoords = null;
+      document.getElementById('webSuggestList').innerHTML = '';
+      document.getElementById('modalTitleText').textContent = home ? 'Adicionar Minha Casa / Base' : 'Novo Endereço de Entrega';
+      document.getElementById('inputName').value = home ? 'Minha Casa' : '';
+      document.getElementById('inputAddress').value = '';
+      document.getElementById('modalBackdrop').classList.add('open');
+      setTimeout(() => document.getElementById(home ? 'inputAddress' : 'inputName').focus(), 100);
+    }
+    function closeModal() { stopCameraScanner(); document.getElementById('modalBackdrop').classList.remove('open'); }
+
+    document.getElementById('btnHideDriverGuide').addEventListener('click', () => {
+      localStorage.setItem('rotapro_hide_driver_guide', '1');
+      document.getElementById('driverGuideBanner').classList.remove('show');
+    });
+    document.getElementById('btnQuickTest').addEventListener('click', runQuickTest);
+    document.getElementById('btnCenterGps').addEventListener('click', () => requestGeolocation(true));
+    document.getElementById('btnFollowTop').addEventListener('click', toggleFollowGps);
+    document.getElementById('btnToggleFullTop').addEventListener('click', () => toggleFullscreen());
+    document.getElementById('btnAddHome').addEventListener('click', () => openModal(true));
+    document.getElementById('btnClearDone').addEventListener('click', () => { routes = routes.filter(r => !r.done); saveRoutes(); renderAll(); showToast('Entregas concluídas removidas.'); });
+    document.getElementById('btnResetBubbles').addEventListener('click', () => {
+      localStorage.removeItem(BUBBLES_KEY);
+      ['bubbleOptimize', 'bubbleAdd', 'bubbleFull', 'bubbleGps'].forEach(id => {
+        const el = document.getElementById(id);
+        el.style.left = ''; el.style.top = ''; el.style.right = ''; el.style.bottom = '';
+      });
+      showToast('Posição dos balões restaurada!');
+    });
+
+    document.getElementById('btnCloseModal').addEventListener('click', closeModal);
+    document.getElementById('btnCancelModal').addEventListener('click', closeModal);
+    document.getElementById('btnSaveAddress').addEventListener('click', async () => {
+      const name = document.getElementById('inputName').value.trim() || (isHomeMode ? 'Minha Casa' : 'Entrega');
+      const address = document.getElementById('inputAddress').value.trim();
+      if (!address) return showToast('Digite ou selecione o endereço completo.');
+      const btn = document.getElementById('btnSaveAddress');
+      btn.textContent = 'Buscando no mapa...'; btn.disabled = true;
+      const coords = selectedCoords || await geocodeAddress(address);
+      routes.push({ id: Date.now(), name, address, lat: coords.lat, lng: coords.lng, isHome: isHomeMode, done: false });
+      btn.textContent = 'Salvar Rota'; btn.disabled = false;
+      saveRoutes(); closeModal(); renderAll(); showToast('Endereço adicionado à rota!');
+    });
+
+    function makeDraggableBubble(id, onClickAction) {
+      const el = document.getElementById(id);
+      const saved = JSON.parse(localStorage.getItem(BUBBLES_KEY) || '{}');
+      if (saved[id]) { el.style.left = saved[id].left; el.style.top = saved[id].top; el.style.right = 'auto'; el.style.bottom = 'auto'; }
+
+      let isDragging = false, moved = false, startX = 0, startY = 0, initX = 0, initY = 0;
+      const start = (clientX, clientY) => { isDragging = true; moved = false; const r = el.getBoundingClientRect(); initX = r.left; initY = r.top; startX = clientX; startY = clientY; };
+      const move = (clientX, clientY) => {
+        if (!isDragging) return;
+        const dx = clientX - startX, dy = clientY - startY;
+        if (Math.abs(dx) > 6 || Math.abs(dy) > 6) moved = true;
+        if (moved) {
+          const nx = Math.max(4, Math.min(window.innerWidth - el.offsetWidth - 4, initX + dx));
+          const ny = Math.max(4, Math.min(window.innerHeight - el.offsetHeight - 4, initY + dy));
+          el.style.left = nx + 'px'; el.style.top = ny + 'px'; el.style.right = 'auto'; el.style.bottom = 'auto';
+        }
+      };
+      const end = () => {
+        if (!isDragging) return;
+        isDragging = false;
+        if (moved) {
+          const s = JSON.parse(localStorage.getItem(BUBBLES_KEY) || '{}');
+          s[id] = { left: el.style.left, top: el.style.top };
+          localStorage.setItem(BUBBLES_KEY, JSON.stringify(s));
+        } else onClickAction();
+      };
+
+      el.addEventListener('touchstart', (e) => start(e.touches[0].clientX, e.touches[0].clientY), { passive: true });
+      el.addEventListener('touchmove', (e) => { if (isDragging) e.preventDefault(); move(e.touches[0].clientX, e.touches[0].clientY); }, { passive: false });
+      el.addEventListener('touchend', end);
+      el.addEventListener('mousedown', (e) => {
+        start(e.clientX, e.clientY);
+        const mm = (ev) => move(ev.clientX, ev.clientY);
+        const mu = () => { window.removeEventListener('mousemove', mm); window.removeEventListener('mouseup', mu); end(); };
+        window.addEventListener('mousemove', mm); window.addEventListener('mouseup', mu);
+      });
+    }
+
+    makeDraggableBubble('bubbleOptimize', optimizeRoutes);
+    makeDraggableBubble('bubbleAdd', () => openModal(false));
+    makeDraggableBubble('bubbleFull', () => toggleFullscreen());
+    makeDraggableBubble('bubbleGps', toggleFollowGps);
+
+    initMap();
+  </script>
+</body>
+</html>
