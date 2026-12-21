@@ -1,0 +1,26 @@
+{
+  "name": "RotaPro Motoboy - Gestão de Entregas",
+  "short_name": "RotaPro",
+  "description": "Roteirização até 70 paradas, leitura de etiquetas, comprovante com foto e acompanhamento com sinal verde.",
+  "start_url": "/Rotas-Entregas/",
+  "scope": "/Rotas-Entregas/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0f172a",
+  "theme_color": "#65a30d",
+  "lang": "pt-BR",
+  "icons": [
+    {
+      "src": "icone-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "icone-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
