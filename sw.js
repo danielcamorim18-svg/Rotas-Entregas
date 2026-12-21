@@ -1,4 +1,4 @@
-const CACHE_NAME = 'rotapro-v2';
+const CACHE_NAME = 'rotapro-v3';
 const ASSETS = [
   './',
   './index.html',
