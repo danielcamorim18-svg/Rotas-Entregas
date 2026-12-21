@@ -1727,6 +1727,12 @@
     makeDraggableBubble('bubbleFull', () => toggleFullscreen());
     makeDraggableBubble('bubbleGps', toggleFollowGps);
 
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js').catch(() => {});
+      });
+    }
+
     initMap();
   </script>
 </body>
