@@ -82,7 +82,7 @@
     .entry-card {
       width: 100%;
       max-width: 440px;
-      background: rgba(15, 23, 42, 0.56);
+      background: rgba(15, 23, 42, 0.62);
       backdrop-filter: blur(18px);
       -webkit-backdrop-filter: blur(18px);
       border: 1px solid rgba(255, 255, 255, 0.24);
@@ -184,6 +184,32 @@
     }
     .role-name { font-size: 16px; font-weight: 900; display: block; }
     .role-desc { font-size: 12px; color: #e2e8f0; display: block; margin-top: 2px; }
+
+    .driver-picker-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-height: 240px;
+      overflow-y: auto;
+      text-align: left;
+    }
+
+    .driver-choice-btn {
+      width: 100%;
+      border: 1.5px solid rgba(163, 230, 53, 0.45);
+      background: rgba(15, 23, 42, 0.68);
+      color: #f8fafc;
+      border-radius: 16px;
+      padding: 12px 14px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .driver-choice-btn strong { display: block; font-size: 14px; color: #a3e635; }
+    .driver-choice-btn small { display: block; font-size: 11.5px; color: #cbd5e1; margin-top: 2px; }
 
     .entry-foot {
       font-size: 11px;
@@ -356,7 +382,7 @@
       border-radius: 18px; padding: 12px; display: flex; gap: 10px; box-shadow: var(--shadow);
       transition: transform 0.15s ease, box-shadow 0.15s ease, opacity 0.2s ease; touch-action: pan-y;
     }
-    .delivery-card.done-card { opacity: 0.85; background: rgba(240, 253, 244, 0.92); border-color: #bbf7d0; }
+    .delivery-card.done-card { opacity: 0.90; background: rgba(240, 253, 244, 0.94); border-color: #86efac; }
     .delivery-card.dragging { opacity: 0.94; transform: scale(1.02); box-shadow: 0 14px 30px rgba(15, 23, 42, 0.22); border-color: #84cc16; z-index: 100; }
     .delivery-card.drag-over { border: 2px dashed #65a30d; background: rgba(236, 252, 203, 0.85); }
 
@@ -395,7 +421,7 @@
       font-size: 12px; font-weight: 800; padding: 7px 12px; border-radius: 999px;
       display: inline-flex; align-items: center; gap: 5px; cursor: pointer; box-shadow: 0 3px 8px rgba(101, 163, 13, 0.3);
     }
-    .done-btn.is-done { background: #64748b; box-shadow: none; }
+    .done-btn.is-done { background: #059669; box-shadow: none; }
 
     /* Balões Flutuantes Translúcidos e Arrastáveis */
     .float-bubble {
@@ -458,6 +484,7 @@
 
     .modal-actions { display: flex; gap: 8px; margin-top: 4px; }
     .btn-save { flex: 1; border: none; background: linear-gradient(135deg, #65a30d, #84cc16); color: #ffffff; font-size: 14px; font-weight: 800; padding: 12px; border-radius: 12px; cursor: pointer; }
+    .btn-save:disabled { opacity: 0.65; cursor: not-allowed; }
     .btn-cancel { border: 1px solid #cbd5e1; background: #ffffff; color: #334155; font-size: 14px; font-weight: 700; padding: 12px 16px; border-radius: 12px; cursor: pointer; }
 
     /* Painel Admin */
@@ -485,7 +512,7 @@
     .mini-btn.danger { background: #fee2e2; color: #b91c1c; border-color: #fecaca; }
 
     .proof-gallery { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; }
-    .proof-item { min-width: 135px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 6px; font-size: 11px; }
+    .proof-item { min-width: 145px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 6px; font-size: 11px; flex-shrink: 0; }
     .proof-item img { width: 100%; height: 78px; object-fit: cover; border-radius: 8px; margin-bottom: 4px; cursor: pointer; }
 
     .custom-pin {
@@ -517,7 +544,7 @@
 
   <!-- Tela Inicial: Dona ou Motoboy -->
   <section class="entry-screen" id="entryScreen" aria-label="Escolha de acesso">
-    <div class="entry-card">
+    <div class="entry-card" id="entryRoleView">
       <div class="entry-brand">
         <div class="entry-logo"><i class="fa-solid fa-truck-fast"></i></div>
         <div class="entry-title">ROTA<span>PRO</span> LOG</div>
@@ -541,7 +568,7 @@
             <div class="role-icon"><i class="fa-solid fa-motorcycle"></i></div>
             <div>
               <span class="role-name">Sou Motoboy</span>
-              <span class="role-desc">Dar sinal verde, ler etiquetas e otimizar até 70 rotas</span>
+              <span class="role-desc">Escolher seu cadastro na transportadora e iniciar rotas</span>
             </div>
           </div>
           <i class="fa-solid fa-chevron-right"></i>
@@ -549,6 +576,18 @@
       </div>
 
       <div class="entry-foot">Permissão de GPS e monitoramento sempre sob controle do motoboy.</div>
+    </div>
+
+    <div class="entry-card" id="entryDriverPickerView" style="display:none;">
+      <div class="entry-brand">
+        <div class="entry-logo"><i class="fa-solid fa-motorcycle"></i></div>
+        <div class="entry-title">QUAL <span>MOTOBOY</span>?</div>
+        <p class="entry-sub">Selecione seu nome cadastrado na transportadora:</p>
+      </div>
+
+      <div class="driver-picker-list" id="entryDriverList"></div>
+
+      <button type="button" class="btn-cancel" id="btnBackToRoles">Voltar</button>
     </div>
   </section>
 
@@ -785,6 +824,11 @@
         <div class="proof-gallery" id="adminProofGallery"></div>
       </div>
 
+      <div>
+        <div style="font-size:13px;font-weight:800;margin-bottom:6px;">Todas as Entregas Concluídas da Transportadora</div>
+        <div class="proof-gallery" id="adminAllProofGallery"></div>
+      </div>
+
       <div class="modal-actions"><button class="btn-cancel" id="btnCloseAdminPanelFooter">Fechar Painel</button></div>
     </div>
   </div>
@@ -802,20 +846,39 @@
     const AVG_MIN_PER_STOP = 12;
 
     window.RotaProSync = window.RotaProSync || null;
+    const syncChannel = ('BroadcastChannel' in window) ? new BroadcastChannel('rotapro_sync_v1') : null;
 
-    let profile = JSON.parse(localStorage.getItem(PROFILE_KEY) || 'null');
-    if (!profile) {
-      profile = { company: 'ROTA PRO', courier: 'Daniel jr', plate: 'CDR6G92', adminPass: '0000' };
-      localStorage.setItem(PROFILE_KEY, JSON.stringify(profile));
-    } else if (!profile.adminPass) {
-      profile.adminPass = '0000';
-      localStorage.setItem(PROFILE_KEY, JSON.stringify(profile));
+    function readJsonStorage(key, fallback) {
+      try {
+        const raw = localStorage.getItem(key);
+        return raw ? JSON.parse(raw) : fallback;
+      } catch (e) {
+        return fallback;
+      }
     }
 
-    let couriers = JSON.parse(localStorage.getItem(COURIERS_KEY) || '[]');
-    if (couriers.length === 0) {
+    function writeJsonStorage(key, value) {
+      try {
+        localStorage.setItem(key, JSON.stringify(value));
+        return true;
+      } catch (e) {
+        return false;
+      }
+    }
+
+    let profile = readJsonStorage(PROFILE_KEY, null);
+    if (!profile) {
+      profile = { company: 'ROTA PRO', courier: 'Daniel jr', plate: 'CDR6G92', adminPass: '0000' };
+      writeJsonStorage(PROFILE_KEY, profile);
+    } else if (!profile.adminPass) {
+      profile.adminPass = '0000';
+      writeJsonStorage(PROFILE_KEY, profile);
+    }
+
+    let couriers = readJsonStorage(COURIERS_KEY, []);
+    if (!Array.isArray(couriers) || couriers.length === 0) {
       couriers = [{ id: 1, name: profile.courier || 'Daniel jr', plate: profile.plate || 'CDR6G92', token: 'moto-1', active: true, trackingConsent: false, greenLight: false, lastLocation: null, trail: [], lastSeen: null }];
-      localStorage.setItem(COURIERS_KEY, JSON.stringify(couriers));
+      writeJsonStorage(COURIERS_KEY, couriers);
     } else {
       couriers = couriers.map((c, idx) => ({
         ...c,
@@ -826,7 +889,7 @@
         trail: Array.isArray(c.trail) ? c.trail : [],
         lastSeen: c.lastSeen || null
       }));
-      localStorage.setItem(COURIERS_KEY, JSON.stringify(couriers));
+      writeJsonStorage(COURIERS_KEY, couriers);
     }
 
     const urlParams = new URLSearchParams(window.location.search);
@@ -838,7 +901,7 @@
         const found = couriers.find(c => String(c.id) === String(paramCourierId));
         if (found) {
           couriers.forEach(c => c.active = (c.id === found.id));
-          localStorage.setItem(COURIERS_KEY, JSON.stringify(couriers));
+          writeJsonStorage(COURIERS_KEY, couriers);
           return found.id;
         }
       }
@@ -857,6 +920,7 @@
     let proofTargetCourierId = activeCourierId;
     let proofIsOwn = true;
     let currentProofPhoto = null;
+    let isSavingProof = false;
     let selectedCoords = null;
     let camStream = null;
     let barcodeTimer = null;
@@ -867,10 +931,10 @@
     function loadRoutesFor(courierId) {
       const legacy = localStorage.getItem('rotapro_rotas_v1');
       const key = routesKeyFor(courierId);
-      let data = JSON.parse(localStorage.getItem(key) || 'null');
+      let data = readJsonStorage(key, null);
       if (!data && legacy) {
-        data = JSON.parse(legacy || '[]');
-        localStorage.setItem(key, JSON.stringify(data));
+        data = readJsonStorage('rotapro_rotas_v1', []);
+        writeJsonStorage(key, data);
       }
       return Array.isArray(data) ? data : [];
     }
@@ -885,18 +949,34 @@
       window._toastTimer = setTimeout(() => t.classList.remove('show'), 2800);
     }
 
-    function saveRoutes() {
-      localStorage.setItem(routesKeyFor(activeCourierId), JSON.stringify(routes));
-      if (window.RotaProSync && typeof window.RotaProSync.pushRoutes === 'function') {
-        window.RotaProSync.pushRoutes(activeCourierId, routes);
+    function notifySync(type, payload) {
+      if (syncChannel) {
+        try { syncChannel.postMessage({ type, payload }); } catch (e) {}
       }
     }
 
+    function saveRoutes(targetId = activeCourierId, listToSave = routes, allowPhotoFallback = true) {
+      const saved = writeJsonStorage(routesKeyFor(targetId), listToSave);
+      if (!saved && allowPhotoFallback) {
+        const stripped = listToSave.map(item => ({ ...item, photo: null }));
+        const savedWithoutPhotos = writeJsonStorage(routesKeyFor(targetId), stripped);
+        if (savedWithoutPhotos) {
+          if (targetId === activeCourierId) routes = stripped;
+          showToast('Memória cheia: entrega salva sem foto pesada.');
+        }
+      }
+      if (window.RotaProSync && typeof window.RotaProSync.pushRoutes === 'function') {
+        window.RotaProSync.pushRoutes(targetId, listToSave);
+      }
+      notifySync('routes_updated', { courierId: targetId });
+    }
+
     function saveCouriers() {
-      localStorage.setItem(COURIERS_KEY, JSON.stringify(couriers));
+      writeJsonStorage(COURIERS_KEY, couriers);
       if (window.RotaProSync && typeof window.RotaProSync.pushCouriers === 'function') {
         window.RotaProSync.pushCouriers(couriers);
       }
+      notifySync('couriers_updated', {});
     }
 
     function buildCourierLink(courier) {
@@ -907,9 +987,55 @@
     function getActiveCourier() { return couriers.find(c => c.id === activeCourierId) || couriers[0]; }
     function getInspectedCourier() { return couriers.find(c => c.id === inspectedCourierId) || getActiveCourier(); }
 
-    /* Controle da Tela Inicial (Dona ou Motoboy) */
+    /* Controle da Tela Inicial (Dona ou Motoboy + Seletor de Motoboy) */
     function hideEntryScreen() { document.getElementById('entryScreen').classList.add('hidden'); }
-    function showEntryScreen() { document.getElementById('entryScreen').classList.remove('hidden'); }
+    function showEntryScreen(openDriverPicker = false) {
+      document.getElementById('entryRoleView').style.display = openDriverPicker ? 'none' : 'flex';
+      document.getElementById('entryDriverPickerView').style.display = openDriverPicker ? 'flex' : 'none';
+      if (openDriverPicker) renderEntryDriverPicker();
+      document.getElementById('entryScreen').classList.remove('hidden');
+    }
+
+    function renderEntryDriverPicker() {
+      couriers = readJsonStorage(COURIERS_KEY, couriers);
+      const list = document.getElementById('entryDriverList');
+      list.innerHTML = '';
+
+      couriers.forEach(c => {
+        const listC = loadRoutesFor(c.id);
+        const pendingC = listC.filter(r => !r.done).length;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'driver-choice-btn';
+        btn.innerHTML = `
+          <div>
+            <strong><i class="fa-solid fa-motorcycle"></i> ${c.name}</strong>
+            <small>${c.plate ? 'Placa: ' + c.plate + ' • ' : ''}${listC.length} rota(s) • ${pendingC} pendente(s)</small>
+          </div>
+          <i class="fa-solid fa-chevron-right" style="color:#a3e635;"></i>
+        `;
+        btn.onclick = () => selectActiveDriver(c.id);
+        list.appendChild(btn);
+      });
+    }
+
+    function selectActiveDriver(courierId) {
+      const chosen = couriers.find(c => c.id === courierId);
+      if (!chosen) return;
+      activeCourierId = chosen.id;
+      inspectedCourierId = chosen.id;
+      couriers.forEach(c => c.active = (c.id === chosen.id));
+      profile.courier = chosen.name;
+      if (chosen.plate) profile.plate = chosen.plate;
+      writeJsonStorage(PROFILE_KEY, profile);
+      saveCouriers();
+      routes = loadRoutesFor(activeCourierId);
+      sessionStorage.setItem(ROLE_KEY, 'driver');
+      hideEntryScreen();
+      applyProfileUI();
+      renderAll();
+      showToast(`Você entrou como ${chosen.name}!`);
+    }
 
     document.getElementById('btnChooseOwner').addEventListener('click', () => {
       sessionStorage.setItem(ROLE_KEY, 'owner');
@@ -918,12 +1044,17 @@
     });
 
     document.getElementById('btnChooseDriver').addEventListener('click', () => {
-      sessionStorage.setItem(ROLE_KEY, 'driver');
-      hideEntryScreen();
-      showToast('Modo Motoboy ativado!');
+      renderEntryDriverPicker();
+      document.getElementById('entryRoleView').style.display = 'none';
+      document.getElementById('entryDriverPickerView').style.display = 'flex';
     });
 
-    document.getElementById('btnShowEntryScreen').addEventListener('click', showEntryScreen);
+    document.getElementById('btnBackToRoles').addEventListener('click', () => {
+      document.getElementById('entryDriverPickerView').style.display = 'none';
+      document.getElementById('entryRoleView').style.display = 'flex';
+    });
+
+    document.getElementById('btnShowEntryScreen').addEventListener('click', () => showEntryScreen(false));
 
     function applyGreenLightUI() {
       const activeC = getActiveCourier();
@@ -1183,7 +1314,7 @@
         const next = pool.splice(bestIdx, 1)[0]; sorted.push(next); current = next;
       }
       routes = [...sorted, ...done];
-      saveRoutes(); renderAll(); drawStreetRoute(true); showToast('Rotas otimizadas por proximidade!');
+      saveRoutes(activeCourierId, routes); renderAll(); drawStreetRoute(true); showToast('Rotas otimizadas por proximidade!');
     }
 
     function runQuickTest() {
@@ -1197,7 +1328,7 @@
       ];
       let added = 0;
       samples.forEach(s => { if (routes.length >= MAX_ROUTES) return; routes.push({ id: Date.now() + Math.random(), name: s.name, address: s.address, lat: base.lat + s.dLat, lng: base.lng + s.dLng, isHome: !!s.isHome, done: false }); added++; });
-      saveRoutes(); renderAll(); drawStreetRoute(false); showToast(`${added} rotas criadas perto do seu GPS!`);
+      saveRoutes(activeCourierId, routes); renderAll(); drawStreetRoute(false); showToast(`${added} rotas criadas perto do seu GPS!`);
     }
 
     async function searchAddressesOnWeb(query) {
@@ -1385,7 +1516,7 @@
         const pinClass = item.done ? 'done-pin' : (item.isHome ? 'home-pin' : '');
         const pinIcon = L.divIcon({ className: '', html: `<div class="custom-pin ${pinClass}"><span>${item.isHome ? 'H' : num}</span></div>`, iconSize: [30, 30], iconAnchor: [15, 30] });
         const marker = L.marker([item.lat, item.lng], { icon: pinIcon }).addTo(markersLayer);
-        marker.bindPopup(`<b>#${num} ${item.name}</b><br>${item.address}`);
+        marker.bindPopup(`<b>#${num} ${item.name}</b><br>${item.address}${item.done ? '<br><span style="color:#059669;font-weight:700;">ENTREGUE</span>' : ''}`);
         if (!item.done) latlngs.push([item.lat, item.lng]);
 
         const card = document.createElement('div');
@@ -1401,7 +1532,7 @@
             <div class="proof-box">
               ${item.photo ? `<img src="${item.photo}" class="proof-thumb" alt="Comprovante" onclick="window.open(this.src)" />` : `<i class="fa-solid fa-circle-check" style="color:#059669;font-size:22px;"></i>`}
               <div class="proof-meta">
-                <strong>Recebido por: ${item.receiver || 'Confirmado'}</strong>
+                <strong>Entregue • Recebeu: ${item.receiver || 'Confirmado'}</strong>
                 <small>${item.courierName ? 'Motoboy: ' + item.courierName + ' • ' : ''}${item.doneAt || ''}</small>
               </div>
             </div>
@@ -1410,7 +1541,7 @@
 
         card.innerHTML = `
           <div class="left-col">
-            <div class="order-badge ${item.done ? 'done' : (item.isHome ? 'home' : '')}">${item.isHome ? '<i class="fa-solid fa-house" style="font-size:14px;"></i>' : num}</div>
+            <div class="order-badge ${item.done ? 'done' : (item.isHome ? 'home' : '')}">${item.done ? '<i class="fa-solid fa-check"></i>' : (item.isHome ? '<i class="fa-solid fa-house" style="font-size:14px;"></i>' : num)}</div>
             <div class="reorder-controls">
               <button class="move-btn" data-move="up" data-idx="${index}" title="Subir"><i class="fa-solid fa-chevron-up"></i></button>
               <div class="drag-handle" data-idx="${index}" title="Segure e arraste"><i class="fa-solid fa-grip-lines"></i></div>
@@ -1429,7 +1560,7 @@
                 <a class="nav-btn maps" href="${mapsUrl}" target="_blank" rel="noopener"><i class="fa-solid fa-map-location-dot"></i> Maps</a>
               </div>
               <button class="done-btn ${item.done ? 'is-done' : ''}" data-done="${index}">
-                <i class="fa-solid ${item.done ? 'fa-rotate-left' : 'fa-camera'}"></i> ${item.done ? 'Reabrir' : 'Concluído'}
+                <i class="fa-solid ${item.done ? 'fa-circle-check' : 'fa-camera'}"></i> ${item.done ? 'Entregue (Reabrir)' : 'Concluído'}
               </button>
             </div>
           </div>
@@ -1446,8 +1577,8 @@
     function attachListEvents(isViewingOwn, targetCourierId) {
       const targetRoutes = isViewingOwn ? routes : loadRoutesFor(targetCourierId);
       const commit = () => {
-        localStorage.setItem(routesKeyFor(targetCourierId), JSON.stringify(targetRoutes));
-        if (isViewingOwn) { routes = targetRoutes; saveRoutes(); }
+        if (isViewingOwn) routes = targetRoutes;
+        saveRoutes(targetCourierId, targetRoutes);
         renderAll();
       };
 
@@ -1490,38 +1621,104 @@
       });
     }
 
+    function compressImageFile(file, maxDim = 900, quality = 0.72) {
+      return new Promise((resolve) => {
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          const img = new Image();
+          img.onload = () => {
+            try {
+              const scale = Math.min(1, maxDim / Math.max(img.width || 1, img.height || 1));
+              const w = Math.max(1, Math.round(img.width * scale));
+              const h = Math.max(1, Math.round(img.height * scale));
+              const canvas = document.createElement('canvas');
+              canvas.width = w;
+              canvas.height = h;
+              const ctx = canvas.getContext('2d');
+              ctx.drawImage(img, 0, 0, w, h);
+              resolve(canvas.toDataURL('image/jpeg', quality));
+            } catch (err) {
+              resolve(ev.target.result);
+            }
+          };
+          img.onerror = () => resolve(ev.target.result);
+          img.src = ev.target.result;
+        };
+        reader.onerror = () => resolve(null);
+        reader.readAsDataURL(file);
+      });
+    }
+
     function openProofModal(idx, targetCourierId = activeCourierId, isOwn = true) {
-      pendingProofIdx = idx; proofTargetCourierId = targetCourierId; proofIsOwn = isOwn; currentProofPhoto = null;
+      pendingProofIdx = idx; proofTargetCourierId = targetCourierId; proofIsOwn = isOwn; currentProofPhoto = null; isSavingProof = false;
+      const btnConfirm = document.getElementById('btnConfirmProof');
+      btnConfirm.disabled = false;
+      btnConfirm.textContent = 'Confirmar Entrega';
       document.getElementById('inputReceiver').value = ''; document.getElementById('inputPhoto').value = '';
       document.getElementById('photoPreview').style.display = 'none';
       document.getElementById('photoLabelText').textContent = 'Toque para tirar foto ou escolher imagem';
       document.getElementById('proofModal').classList.add('open');
     }
-    function closeProofModal() { document.getElementById('proofModal').classList.remove('open'); pendingProofIdx = null; }
+    function closeProofModal() { document.getElementById('proofModal').classList.remove('open'); pendingProofIdx = null; isSavingProof = false; }
 
-    document.getElementById('inputPhoto').addEventListener('change', (e) => {
+    document.getElementById('inputPhoto').addEventListener('change', async (e) => {
       const file = e.target.files[0]; if (!file) return;
-      const reader = new FileReader();
-      reader.onload = (ev) => { currentProofPhoto = ev.target.result; const preview = document.getElementById('photoPreview'); preview.src = currentProofPhoto; preview.style.display = 'block'; document.getElementById('photoLabelText').textContent = 'Foto carregada! Toque para trocar'; };
-      reader.readAsDataURL(file);
+      document.getElementById('photoLabelText').textContent = 'Otimizando foto...';
+      currentProofPhoto = await compressImageFile(file);
+      if (currentProofPhoto) {
+        const preview = document.getElementById('photoPreview');
+        preview.src = currentProofPhoto;
+        preview.style.display = 'block';
+        document.getElementById('photoLabelText').textContent = 'Foto pronta! Toque para trocar';
+      }
     });
 
     document.getElementById('btnCloseProof').addEventListener('click', closeProofModal);
     document.getElementById('btnCancelProof').addEventListener('click', closeProofModal);
     document.getElementById('btnConfirmProof').addEventListener('click', () => {
-      if (pendingProofIdx === null) return;
-      const receiver = document.getElementById('inputReceiver').value.trim();
-      if (!receiver) return showToast('Digite o nome de quem recebeu!');
-      const targetCourier = couriers.find(c => c.id === proofTargetCourierId) || getActiveCourier();
-      const targetRoutes = proofIsOwn ? routes : loadRoutesFor(proofTargetCourierId);
+      if (pendingProofIdx === null || isSavingProof) return;
+      isSavingProof = true;
+      const btnConfirm = document.getElementById('btnConfirmProof');
+      btnConfirm.disabled = true;
+      btnConfirm.textContent = 'Salvando...';
 
-      targetRoutes[pendingProofIdx].done = true; targetRoutes[pendingProofIdx].receiver = receiver;
-      targetRoutes[pendingProofIdx].photo = currentProofPhoto; targetRoutes[pendingProofIdx].courierName = (targetCourier && targetCourier.name) || '';
-      targetRoutes[pendingProofIdx].doneAt = new Date().toLocaleString('pt-BR');
+      try {
+        const receiver = document.getElementById('inputReceiver').value.trim() || 'Recebido no local';
+        const targetCourier = couriers.find(c => c.id === proofTargetCourierId) || getActiveCourier();
+        const targetRoutes = proofIsOwn ? routes : loadRoutesFor(proofTargetCourierId);
 
-      localStorage.setItem(routesKeyFor(proofTargetCourierId), JSON.stringify(targetRoutes));
-      if (proofIsOwn) { routes = targetRoutes; saveRoutes(); }
-      closeProofModal(); renderAll(); showToast('Entrega confirmada com comprovante!');
+        if (!targetRoutes[pendingProofIdx]) {
+          showToast('Entrega não encontrada.');
+          return;
+        }
+
+        targetRoutes[pendingProofIdx].done = true;
+        targetRoutes[pendingProofIdx].receiver = receiver;
+        targetRoutes[pendingProofIdx].photo = currentProofPhoto || null;
+        targetRoutes[pendingProofIdx].courierId = targetCourier ? targetCourier.id : proofTargetCourierId;
+        targetRoutes[pendingProofIdx].courierName = (targetCourier && targetCourier.name) || '';
+        targetRoutes[pendingProofIdx].doneAt = new Date().toLocaleString('pt-BR');
+
+        if (proofIsOwn) routes = targetRoutes;
+        saveRoutes(proofTargetCourierId, targetRoutes, true);
+
+        if (targetCourier) {
+          targetCourier.lastSeen = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+          if (userLocation) targetCourier.lastLocation = { lat: userLocation.lat, lng: userLocation.lng };
+          saveCouriers();
+        }
+
+        closeProofModal();
+        renderAll();
+        if (document.getElementById('adminPanelModal').classList.contains('open')) renderAdminPanel();
+        showToast('Entrega salva como concluída e enviada ao painel!');
+      } catch (err) {
+        showToast('Erro ao salvar comprovante. Tente novamente.');
+      } finally {
+        isSavingProof = false;
+        btnConfirm.disabled = false;
+        btnConfirm.textContent = 'Confirmar Entrega';
+      }
     });
 
     function openCompanyModal() {
@@ -1546,7 +1743,7 @@
       if (!company) return showToast('Informe o nome da transportadora.');
 
       profile = { company, courier, plate, adminPass };
-      localStorage.setItem(PROFILE_KEY, JSON.stringify(profile));
+      writeJsonStorage(PROFILE_KEY, profile);
       if (courier) { const active = getActiveCourier(); if (active) { active.name = courier; active.plate = plate || active.plate; } saveCouriers(); }
       applyProfileUI(); closeCompanyModal(); showToast(`Cadastro salvo! Senha Admin: ${adminPass}`);
     });
@@ -1570,7 +1767,21 @@
       closeAdminLogin(); renderAdminPanel(); document.getElementById('adminPanelModal').classList.add('open');
     });
 
+    function renderProofCard(p, showCourierLabel = false) {
+      const item = document.createElement('div');
+      item.className = 'proof-item';
+      item.innerHTML = `
+        ${p.photo ? `<img src="${p.photo}" onclick="window.open(this.src)" />` : `<div style="height:78px;background:#e2e8f0;border-radius:8px;display:flex;align-items:center;justify-content:center;margin-bottom:4px;"><i class="fa-solid fa-user-check"></i></div>`}
+        <div><strong>${p.name}</strong></div>
+        ${showCourierLabel && p.courierName ? `<div style="color:#0f172a;font-weight:700;">Moto: ${p.courierName}</div>` : ''}
+        <div style="color:#166534;">Recebeu: ${p.receiver || '-'}</div>
+        <div style="color:#64748b;">${p.doneAt || ''}</div>
+      `;
+      return item;
+    }
+
     function renderAdminPanel() {
+      couriers = readJsonStorage(COURIERS_KEY, couriers);
       const inspected = getInspectedCourier();
       const cRoutes = loadRoutesFor(inspected ? inspected.id : activeCourierId);
       const total = cRoutes.length, done = cRoutes.filter(r => r.done).length, pending = total - done;
@@ -1629,7 +1840,7 @@
           const id = Number(btn.dataset.track); inspectedCourierId = id;
           couriers.forEach(c => c.active = (c.id === id));
           const chosen = couriers.find(c => c.id === id);
-          if (chosen) { profile.courier = chosen.name; profile.plate = chosen.plate; localStorage.setItem(PROFILE_KEY, JSON.stringify(profile)); }
+          if (chosen) { profile.courier = chosen.name; profile.plate = chosen.plate; writeJsonStorage(PROFILE_KEY, profile); }
           saveCouriers(); applyProfileUI(); renderAll(); renderAdminPanel(); showToast(`Acompanhando ${chosen ? chosen.name : 'motoboy'} na rua!`);
         };
       });
@@ -1645,9 +1856,19 @@
 
       document.getElementById('adminProofTitle').textContent = `Fotos e Comprovantes — ${inspected ? inspected.name : 'Motoboy'}`;
       const gallery = document.getElementById('adminProofGallery'); gallery.innerHTML = '';
-      const proofs = cRoutes.filter(r => r.done && (r.photo || r.receiver));
+      const proofs = cRoutes.filter(r => r.done);
       if (proofs.length === 0) gallery.innerHTML = `<div style="font-size:12px;color:#64748b;">Nenhuma entrega concluída com comprovante ainda.</div>`;
-      else proofs.forEach(p => { const item = document.createElement('div'); item.className = 'proof-item'; item.innerHTML = `${p.photo ? `<img src="${p.photo}" onclick="window.open(this.src)" />` : `<div style="height:78px;background:#e2e8f0;border-radius:8px;display:flex;align-items:center;justify-content:center;margin-bottom:4px;"><i class="fa-solid fa-user-check"></i></div>`}<div><strong>${p.name}</strong></div><div style="color:#166534;">Recebeu: ${p.receiver || '-'}</div><div style="color:#64748b;">${p.doneAt || ''}</div>`; gallery.appendChild(item); });
+      else proofs.forEach(p => gallery.appendChild(renderProofCard(p, false)));
+
+      const allGallery = document.getElementById('adminAllProofGallery'); allGallery.innerHTML = '';
+      const allProofs = [];
+      couriers.forEach(c => {
+        loadRoutesFor(c.id).filter(r => r.done).forEach(r => {
+          allProofs.push({ ...r, courierName: r.courierName || c.name });
+        });
+      });
+      if (allProofs.length === 0) allGallery.innerHTML = `<div style="font-size:12px;color:#64748b;">Nenhuma entrega concluída na transportadora ainda.</div>`;
+      else allProofs.forEach(p => allGallery.appendChild(renderProofCard(p, true)));
     }
 
     document.getElementById('btnAddCourier').addEventListener('click', () => {
@@ -1683,7 +1904,7 @@
     document.getElementById('btnFollowTop').addEventListener('click', toggleFollowGps);
     document.getElementById('btnToggleFullTop').addEventListener('click', () => toggleFullscreen());
     document.getElementById('btnAddHome').addEventListener('click', () => openModal(true));
-    document.getElementById('btnClearDone').addEventListener('click', () => { routes = routes.filter(r => !r.done); saveRoutes(); renderAll(); showToast('Entregas concluídas removidas.'); });
+    document.getElementById('btnClearDone').addEventListener('click', () => { routes = routes.filter(r => !r.done); saveRoutes(activeCourierId, routes); renderAll(); showToast('Entregas concluídas removidas.'); });
     document.getElementById('btnResetBubbles').addEventListener('click', () => { localStorage.removeItem(BUBBLES_KEY); ['bubbleOptimize', 'bubbleAdd', 'bubbleFull', 'bubbleGps'].forEach(id => { const el = document.getElementById(id); el.style.left = ''; el.style.top = ''; el.style.right = ''; el.style.bottom = ''; }); showToast('Posição dos balões restaurada!'); });
 
     document.getElementById('btnCloseModal').addEventListener('click', closeModal);
@@ -1696,12 +1917,12 @@
       const coords = selectedCoords || await geocodeAddress(address);
       routes.push({ id: Date.now(), name, address, lat: coords.lat, lng: coords.lng, isHome: isHomeMode, done: false });
       btn.textContent = 'Salvar Rota'; btn.disabled = false;
-      saveRoutes(); closeModal(); renderAll(); showToast('Endereço adicionado à rota!');
+      saveRoutes(activeCourierId, routes); closeModal(); renderAll(); showToast('Endereço adicionado à rota!');
     });
 
     function makeDraggableBubble(id, onClickAction) {
       const el = document.getElementById(id);
-      const saved = JSON.parse(localStorage.getItem(BUBBLES_KEY) || '{}');
+      const saved = readJsonStorage(BUBBLES_KEY, {});
       if (saved[id]) { el.style.left = saved[id].left; el.style.top = saved[id].top; el.style.right = 'auto'; el.style.bottom = 'auto'; }
 
       let isDragging = false, moved = false, startX = 0, startY = 0, initX = 0, initY = 0;
@@ -1714,7 +1935,7 @@
       };
       const end = () => {
         if (!isDragging) return; isDragging = false;
-        if (moved) { const s = JSON.parse(localStorage.getItem(BUBBLES_KEY) || '{}'); s[id] = { left: el.style.left, top: el.style.top }; localStorage.setItem(BUBBLES_KEY, JSON.stringify(s)); }
+        if (moved) { const s = readJsonStorage(BUBBLES_KEY, {}); s[id] = { left: el.style.left, top: el.style.top }; writeJsonStorage(BUBBLES_KEY, s); }
         else onClickAction();
       };
       el.addEventListener('touchstart', (e) => start(e.touches[0].clientX, e.touches[0].clientY), { passive: true });
@@ -1727,6 +1948,24 @@
     makeDraggableBubble('bubbleAdd', () => openModal(false));
     makeDraggableBubble('bubbleFull', () => toggleFullscreen());
     makeDraggableBubble('bubbleGps', toggleFollowGps);
+
+    window.addEventListener('storage', () => {
+      couriers = readJsonStorage(COURIERS_KEY, couriers);
+      routes = loadRoutesFor(activeCourierId);
+      applyProfileUI();
+      renderAll();
+      if (document.getElementById('adminPanelModal').classList.contains('open')) renderAdminPanel();
+    });
+
+    if (syncChannel) {
+      syncChannel.onmessage = () => {
+        couriers = readJsonStorage(COURIERS_KEY, couriers);
+        routes = loadRoutesFor(activeCourierId);
+        applyProfileUI();
+        renderAll();
+        if (document.getElementById('adminPanelModal').classList.contains('open')) renderAdminPanel();
+      };
+    }
 
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
