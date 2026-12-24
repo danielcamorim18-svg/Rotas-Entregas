@@ -44,10 +44,10 @@
     body {
       min-height: 100vh;
       color: var(--text-main);
-      background-color: #e2e8f0;
+      background-color: #0f172a;
       background-image:
         linear-gradient(rgba(241, 245, 249, 0.86), rgba(226, 232, 240, 0.90)),
-        url('https://images.unsplash.com/photo-1586528116311-ad8dd3c8310d?auto=format&fit=crop&w=1200&q=80');
+        url('https://images.unsplash.com/photo-1558981806-ec527fa84c39?auto=format&fit=crop&w=1400&q=80');
       background-size: cover;
       background-position: center;
       background-attachment: fixed;
@@ -66,8 +66,8 @@
       padding: 20px;
       background-color: #0f172a;
       background-image:
-        linear-gradient(160deg, rgba(15, 23, 42, 0.84), rgba(15, 23, 42, 0.64)),
-        url('https://images.unsplash.com/photo-1601584115197-04ecc0da31d7?auto=format&fit=crop&w=1400&q=80');
+        linear-gradient(160deg, rgba(15, 23, 42, 0.88), rgba(15, 23, 42, 0.68)),
+        url('https://images.unsplash.com/photo-1558981806-ec527fa84c39?auto=format&fit=crop&w=1400&q=80');
       background-size: cover;
       background-position: center;
       transition: opacity 0.25s ease, visibility 0.25s ease;
@@ -82,14 +82,14 @@
     .entry-card {
       width: 100%;
       max-width: 440px;
-      background: rgba(15, 23, 42, 0.62);
+      background: rgba(15, 23, 42, 0.68);
       backdrop-filter: blur(18px);
       -webkit-backdrop-filter: blur(18px);
       border: 1px solid rgba(255, 255, 255, 0.24);
       border-radius: 26px;
       padding: 26px 20px;
       color: #f8fafc;
-      box-shadow: 0 24px 50px rgba(0, 0, 0, 0.42);
+      box-shadow: 0 24px 50px rgba(0, 0, 0, 0.45);
       display: flex;
       flex-direction: column;
       gap: 16px;
@@ -546,7 +546,7 @@
   <section class="entry-screen" id="entryScreen" aria-label="Escolha de acesso">
     <div class="entry-card" id="entryRoleView">
       <div class="entry-brand">
-        <div class="entry-logo"><i class="fa-solid fa-truck-fast"></i></div>
+        <div class="entry-logo"><i class="fa-solid fa-motorcycle"></i></div>
         <div class="entry-title">ROTA<span>PRO</span> LOG</div>
         <p class="entry-sub">Como você vai acessar o sistema da transportadora hoje?</p>
       </div>
@@ -568,7 +568,6 @@
             <div class="role-icon"><i class="fa-solid fa-motorcycle"></i></div>
             <div>
               <span class="role-name">Sou Motoboy</span>
-              <span class="role-desc">Escolher seu cadastro na transportadora e iniciar rotas</span>
             </div>
           </div>
           <i class="fa-solid fa-chevron-right"></i>
@@ -771,7 +770,7 @@
       <div class="form-group"><label>Nome da Transportadora</label><input type="text" id="inputCompanyName" placeholder="Ex: SPEDY FLEX, Expresso SP..." /></div>
       <div class="form-group"><label>Nome do Motoboy Ativo</label><input type="text" id="inputCourierName" placeholder="Ex: Daniel jr" /></div>
       <div class="form-group"><label>Placa da Moto (opcional)</label><input type="text" id="inputPlate" placeholder="Ex: CDR6G92" /></div>
-      <div class="form-group"><label>Senha de Acesso da Dona / Admin (padrão teste: 0000)</label><input type="password" id="inputAdminPassword" placeholder="Ex: 0000" maxlength="16" /></div>
+      <div class="form-group"><label>Senha de Acesso da Dona / Admin</label><input type="password" id="inputAdminPassword" placeholder="Digite a senha" maxlength="16" /></div>
       <div class="modal-actions">
         <button class="btn-cancel" id="btnCancelCompany">Cancelar</button>
         <button class="btn-save" id="btnSaveCompany">Salvar Cadastro</button>
@@ -786,8 +785,8 @@
         <span><i class="fa-solid fa-lock" style="color:#0f172a;"></i> Acesso da Dona / Admin</span>
         <button id="btnCloseAdminLogin" style="border:none;background:none;font-size:20px;cursor:pointer;color:#64748b;">&times;</button>
       </div>
-      <p style="font-size:12.5px;color:#475569;">Digite a senha da transportadora para cadastrar motoboys, gerar links e acompanhar o percurso com sinal verde (teste: <strong>0000</strong>).</p>
-      <div class="form-group"><label>Senha de Administrador</label><input type="password" id="inputLoginPassword" placeholder="0000" /></div>
+      <p style="font-size:12.5px;color:#475569;">Digite a senha da transportadora para cadastrar motoboys, gerar links e acompanhar o percurso com sinal verde.</p>
+      <div class="form-group"><label>Senha de Administrador</label><input type="password" id="inputLoginPassword" placeholder="Digite a senha" /></div>
       <div class="modal-actions">
         <button class="btn-cancel" id="btnCancelAdminLogin">Cancelar</button>
         <button class="btn-save" id="btnSubmitAdminLogin">Entrar no Painel</button>
@@ -846,7 +845,7 @@
       storageBucket: "prorota.firebasestorage.app",
       messagingSenderId: "608191318463",
       appId: "1:608191318463:web:d49d6cb6ebeffe3860f90a"
-    };[span_2](start_span)[span_2](end_span)[span_3](start_span)[span_3](end_span)
+    };
 
     const app = initializeApp(firebaseConfig);
     const db = getDatabase(app);
@@ -1881,7 +1880,7 @@
       profile = { company, courier, plate, adminPass };
       writeJsonStorage(PROFILE_KEY, profile);
       if (courier && isOwnerAuthenticated) { const active = getActiveCourier(); if (active) { active.name = courier; active.plate = plate || active.plate; } saveCouriers(); }
-      applyProfileUI(); closeCompanyModal(); showToast(`Cadastro salvo! Senha Admin: ${adminPass}`);
+      applyProfileUI(); closeCompanyModal(); showToast('Cadastro salvo!');
     });
 
     function openAdminLogin() {
