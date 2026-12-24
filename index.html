@@ -642,7 +642,7 @@
     <!-- Guia rápido quando aberto pelo link individual do motoboy -->
     <div class="driver-guide-banner" id="driverGuideBanner">
       <span>
-        <strong>Acesso do Motoboy:</strong> 1) Marque a permissão e dê <b>Sinal Verde</b> • 2) Use <b>+ Endereço</b> (com OCR/QR) • 3) Toque <b>Otimizar (70)</b> e <b>Concluído</b> com foto.
+        <strong>Acesso do Motoboy:</strong> 1) Marque a permissão e dê <b>Sinal Verde</b> • 2) Use <b>+ Endereço</b> (com OCR/QR/CEP) • 3) Toque <b>Otimizar (70)</b> e <b>Concluído</b> com foto.
       </span>
       <button class="mini-btn" id="btnHideDriverGuide">OK</button>
     </div>
@@ -705,12 +705,12 @@
       <div style="display:flex;gap:6px;flex-wrap:wrap;">
         <button type="button" class="mini-btn primary" id="btnOpenCamScan"><i class="fa-solid fa-camera"></i> Câmera / QR</button>
         <button type="button" class="mini-btn" id="btnPickLabelOcr"><i class="fa-solid fa-text-height"></i> Ler Etiqueta (OCR)</button>
-        <button type="button" class="mini-btn" id="btnSearchNameWeb"><i class="fa-solid fa-magnifying-glass"></i> Buscar na Web</button>
+        <button type="button" class="mini-btn" id="btnSearchNameWeb"><i class="fa-solid fa-magnifying-glass"></i> Buscar CEP / Web</button>
       </div>
 
       <div class="cam-scanner-box" id="camScannerBox">
         <video id="camVideo" autoplay playsinline muted></video>
-        <div class="ocr-status" id="ocrStatusText">Aponte para QR/código ou etiqueta do pacote</div>
+        <div class="ocr-status" id="ocrStatusText">Aponte para QR/código, CEP ou etiqueta do pacote</div>
         <div style="display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap;">
           <button type="button" class="mini-btn primary" id="btnCaptureLabel">Ler Texto da Foto (OCR)</button>
           <button type="button" class="mini-btn danger" id="btnStopCamScan">Fechar</button>
@@ -726,8 +726,8 @@
       <div class="suggest-list" id="webSuggestList"></div>
 
       <div class="form-group">
-        <label>Endereço completo</label>
-        <input type="text" id="inputAddress" placeholder="Ex: Av. Ítalo Adami, 1250 - Itaquaquecetuba" />
+        <label>Endereço completo ou CEP (auto-preenche grátis)</label>
+        <input type="text" id="inputAddress" placeholder="Ex: 08570-000 ou Av. Ítalo Adami, 1250 - Itaquaquecetuba" />
       </div>
 
       <div class="modal-actions">
@@ -833,6 +833,73 @@
     </div>
   </div>
 
+  <!-- Firebase Realtime Database Sync (Projeto ProRota) -->
+  <script type="module">
+    import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.1.0/firebase-app.js';
+    import { getDatabase, ref, set, onValue } from 'https://www.gstatic.com/firebasejs/11.1.0/firebase-database.js';
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyD5ypmdmqAcJAJrlfzpvr-L2tukK6I9NJk",
+      authDomain: "prorota.firebaseapp.com",
+      databaseURL: "https://prorota-default-rtdb.firebaseio.com",
+      projectId: "prorota",
+      storageBucket: "prorota.firebasestorage.app",
+      messagingSenderId: "608191318463",
+      appId: "1:608191318463:web:d49d6cb6ebeffe3860f90a"
+    };[span_2](start_span)[span_2](end_span)[span_3](start_span)[span_3](end_span)
+
+    const app = initializeApp(firebaseConfig);
+    const db = getDatabase(app);
+    const COMPANY_ROOM = 'rotapro_prorota_v1';
+
+    function sanitizeRoutesForDb(list) {
+      if (!Array.isArray(list)) return [];
+      return list.map(item => ({
+        ...item,
+        photo: item && typeof item.photo === 'string' && item.photo.length > 350000 ? null : (item.photo || null)
+      }));
+    }
+
+    window.RotaProSync = {
+      pushCouriers(couriersList) {
+        set(ref(db, `${COMPANY_ROOM}/couriers`), couriersList || []).catch(() => {});
+      },
+      pushRoutes(courierId, routesList) {
+        set(ref(db, `${COMPANY_ROOM}/routes/${courierId}`), sanitizeRoutesForDb(routesList)).catch(() => {});
+      }
+    };
+
+    onValue(ref(db, `${COMPANY_ROOM}/couriers`), (snap) => {
+      const remote = snap.val();
+      if (Array.isArray(remote) && remote.length > 0) {
+        try {
+          localStorage.setItem('rotapro_couriers_v1', JSON.stringify(remote));
+          window.dispatchEvent(new Event('storage'));
+        } catch (e) {}
+      }
+    });
+
+    onValue(ref(db, `${COMPANY_ROOM}/routes`), (snap) => {
+      const remoteRoutes = snap.val();
+      if (!remoteRoutes || typeof remoteRoutes !== 'object') return;
+      let changed = false;
+      Object.keys(remoteRoutes).forEach((courierId) => {
+        const list = remoteRoutes[courierId];
+        if (Array.isArray(list)) {
+          try {
+            localStorage.setItem(`rotapro_rotas_courier_${courierId}`, JSON.stringify(list));
+            changed = true;
+          } catch (e) {}
+        }
+      });
+      if (changed) window.dispatchEvent(new Event('storage'));
+    });
+
+    if (typeof window.onFirebaseSyncReady === 'function') {
+      window.onFirebaseSyncReady();
+    }
+  </script>
+
   <!-- Leaflet JS + Tesseract.js (OCR gratuito no navegador) -->
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
@@ -895,6 +962,7 @@
     const urlParams = new URLSearchParams(window.location.search);
     const paramCourierId = urlParams.get('courier');
     const isDriverLinkMode = Boolean(paramCourierId);
+    let isOwnerAuthenticated = false;
 
     let activeCourierId = (() => {
       if (paramCourierId) {
@@ -924,6 +992,7 @@
     let selectedCoords = null;
     let camStream = null;
     let barcodeTimer = null;
+    let cepDebounceTimer = null;
     let map, markersLayer, routeLine, trailLine, userMarker;
 
     function routesKeyFor(courierId) { return `rotapro_rotas_courier_${courierId}`; }
@@ -979,6 +1048,13 @@
       notifySync('couriers_updated', {});
     }
 
+    window.onFirebaseSyncReady = function () {
+      if (window.RotaProSync) {
+        window.RotaProSync.pushCouriers(couriers);
+        window.RotaProSync.pushRoutes(activeCourierId, routes);
+      }
+    };
+
     function buildCourierLink(courier) {
       const base = `${window.location.origin}${window.location.pathname}`;
       return `${base}?courier=${encodeURIComponent(courier.id)}&token=${encodeURIComponent(courier.token || 'acesso')}`;
@@ -1022,6 +1098,7 @@
     function selectActiveDriver(courierId) {
       const chosen = couriers.find(c => c.id === courierId);
       if (!chosen) return;
+      isOwnerAuthenticated = false;
       activeCourierId = chosen.id;
       inspectedCourierId = chosen.id;
       couriers.forEach(c => c.active = (c.id === chosen.id));
@@ -1174,7 +1251,7 @@
       setTimeout(() => map.invalidateSize(), 800);
       window.addEventListener('resize', () => map.invalidateSize());
 
-      if (isDriverLinkMode || sessionStorage.getItem(ROLE_KEY)) hideEntryScreen();
+      if (isDriverLinkMode || sessionStorage.getItem(ROLE_KEY) === 'driver') hideEntryScreen();
 
       applyProfileUI();
       requestGeolocation(false);
@@ -1331,9 +1408,39 @@
       saveRoutes(activeCourierId, routes); renderAll(); drawStreetRoute(false); showToast(`${added} rotas criadas perto do seu GPS!`);
     }
 
+    function extractCep(text) {
+      const m = (text || '').match(/\b(\d{5})-?(\d{3})\b/);
+      return m ? `${m[1]}${m[2]}` : null;
+    }
+
+    async function lookupCepAddress(cepDigits) {
+      try {
+        const res = await fetch(`https://viacep.com.br/ws/${cepDigits}/json/`);
+        const data = await res.json();
+        if (data && !data.erro) {
+          const formatted = [data.logradouro, data.bairro, `${data.localidade} - ${data.uf}`, `CEP ${data.cep}`].filter(Boolean).join(', ');
+          return [{ name: data.logradouro || `CEP ${data.cep}`, display_name: formatted, lat: null, lon: null }];
+        }
+      } catch (e) {}
+      return [];
+    }
+
     async function searchAddressesOnWeb(query) {
       const trimmed = (query || '').trim();
       if (!trimmed) return [];
+      const cepDigits = extractCep(trimmed);
+      if (cepDigits && trimmed.replace(/\D/g, '').length === 8) {
+        const viaCepResults = await lookupCepAddress(cepDigits);
+        if (viaCepResults.length > 0) {
+          const geo = await searchNominatim(viaCepResults[0].display_name);
+          if (geo.length > 0) return geo;
+          return viaCepResults;
+        }
+      }
+      return await searchNominatim(trimmed);
+    }
+
+    async function searchNominatim(trimmed) {
       const bias = userLocation || DEFAULT_CENTER;
       const viewbox = `${bias.lng - 0.35},${bias.lat + 0.35},${bias.lng + 0.35},${bias.lat - 0.35}`;
       try {
@@ -1345,7 +1452,8 @@
 
     async function geocodeAddress(query) {
       const results = await searchAddressesOnWeb(query);
-      if (results.length > 0) return { lat: parseFloat(results[0].lat), lng: parseFloat(results[0].lon) };
+      const valid = results.find(r => r.lat != null && r.lon != null);
+      if (valid) return { lat: parseFloat(valid.lat), lng: parseFloat(valid.lon) };
       const base = userLocation || DEFAULT_CENTER;
       return { lat: base.lat + (Math.random() - 0.5) * 0.02, lng: base.lng + (Math.random() - 0.5) * 0.02 };
     }
@@ -1362,7 +1470,7 @@
           const nameInput = document.getElementById('inputName');
           if (!nameInput.value.trim()) nameInput.value = title;
           document.getElementById('inputAddress').value = r.display_name;
-          selectedCoords = { lat: parseFloat(r.lat), lng: parseFloat(r.lon) };
+          selectedCoords = (r.lat != null && r.lon != null) ? { lat: parseFloat(r.lat), lng: parseFloat(r.lon) } : null;
           box.innerHTML = ''; showToast('Endereço selecionado da web!');
         };
         box.appendChild(btn);
@@ -1371,12 +1479,39 @@
 
     async function handleNameWebSearch() {
       const q = document.getElementById('inputAddress').value.trim() || document.getElementById('inputName').value.trim();
-      if (!q) return showToast('Digite ou leia um nome para buscar na web.');
-      showToast('Buscando endereços na web...');
+      if (!q) return showToast('Digite, cole um CEP ou leia um nome para buscar.');
+      showToast('Buscando CEP / endereço na web...');
       const results = await searchAddressesOnWeb(q);
       if (results.length === 0) return showToast('Nenhum endereço encontrado.');
       renderSuggestions(results);
     }
+
+    document.getElementById('inputAddress').addEventListener('input', (e) => {
+      const val = e.target.value.trim();
+      selectedCoords = null;
+      clearTimeout(cepDebounceTimer);
+      const cepDigits = extractCep(val);
+      if (cepDigits && val.replace(/\D/g, '').length >= 8) {
+        cepDebounceTimer = setTimeout(async () => {
+          const results = await searchAddressesOnWeb(val);
+          if (results.length > 0) {
+            renderSuggestions(results);
+            if (!document.getElementById('inputAddress').value.includes(',')) {
+              document.getElementById('inputAddress').value = results[0].display_name;
+            }
+            if (results[0].lat != null && results[0].lon != null) {
+              selectedCoords = { lat: parseFloat(results[0].lat), lng: parseFloat(results[0].lon) };
+            }
+            showToast('CEP encontrado automaticamente!');
+          }
+        }, 350);
+      } else if (val.length >= 10) {
+        cepDebounceTimer = setTimeout(async () => {
+          const results = await searchNominatim(val);
+          if (results.length > 0) renderSuggestions(results);
+        }, 650);
+      }
+    });
 
     function parseLabelOcrText(rawText) {
       const lines = (rawText || '').split(/\r?\n/).map(l => l.trim()).filter(l => l.length > 2);
@@ -1428,7 +1563,7 @@
       try {
         camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
         video.srcObject = camStream;
-        statusEl.textContent = 'Aponte para QR/código ou etiqueta do pacote';
+        statusEl.textContent = 'Aponte para QR/código, CEP ou etiqueta do pacote';
 
         if ('BarcodeDetector' in window) {
           const detector = new BarcodeDetector({ formats: ['qr_code', 'code_128', 'ean_13'] });
@@ -1444,7 +1579,8 @@
                   if (obj.nome || obj.name) document.getElementById('inputName').value = obj.nome || obj.name;
                   if (obj.endereco || obj.address) document.getElementById('inputAddress').value = obj.endereco || obj.address;
                 } catch (e) {
-                  document.getElementById('inputName').value = raw;
+                  if (extractCep(raw)) document.getElementById('inputAddress').value = raw;
+                  else document.getElementById('inputName').value = raw;
                 }
                 await handleNameWebSearch();
               }
@@ -1744,7 +1880,7 @@
 
       profile = { company, courier, plate, adminPass };
       writeJsonStorage(PROFILE_KEY, profile);
-      if (courier) { const active = getActiveCourier(); if (active) { active.name = courier; active.plate = plate || active.plate; } saveCouriers(); }
+      if (courier && isOwnerAuthenticated) { const active = getActiveCourier(); if (active) { active.name = courier; active.plate = plate || active.plate; } saveCouriers(); }
       applyProfileUI(); closeCompanyModal(); showToast(`Cadastro salvo! Senha Admin: ${adminPass}`);
     });
 
@@ -1755,8 +1891,14 @@
     }
     function closeAdminLogin() { document.getElementById('adminLoginModal').classList.remove('open'); }
 
-    document.getElementById('btnOpenAdminLogin').addEventListener('click', openAdminLogin);
-    document.getElementById('btnAdminBar').addEventListener('click', openAdminLogin);
+    document.getElementById('btnOpenAdminLogin').addEventListener('click', () => {
+      if (isOwnerAuthenticated) { renderAdminPanel(); document.getElementById('adminPanelModal').classList.add('open'); }
+      else openAdminLogin();
+    });
+    document.getElementById('btnAdminBar').addEventListener('click', () => {
+      if (isOwnerAuthenticated) { renderAdminPanel(); document.getElementById('adminPanelModal').classList.add('open'); }
+      else openAdminLogin();
+    });
     document.getElementById('btnCloseAdminLogin').addEventListener('click', closeAdminLogin);
     document.getElementById('btnCancelAdminLogin').addEventListener('click', closeAdminLogin);
 
@@ -1764,6 +1906,7 @@
       const typed = document.getElementById('inputLoginPassword').value.trim();
       const expected = (profile && profile.adminPass) || '0000';
       if (typed !== expected) return showToast('Senha de administrador incorreta!');
+      isOwnerAuthenticated = true;
       closeAdminLogin(); renderAdminPanel(); document.getElementById('adminPanelModal').classList.add('open');
     });
 
@@ -1848,10 +1991,16 @@
         btn.onclick = async () => { const c = couriers.find(x => x.id === Number(btn.dataset.copy)); if (!c) return; try { await navigator.clipboard.writeText(buildCourierLink(c)); } catch (e) {} showToast(`Link de ${c.name} copiado!`); };
       });
       cList.querySelectorAll('[data-edit]').forEach(btn => {
-        btn.onclick = () => { const c = couriers.find(x => x.id === Number(btn.dataset.edit)); if (!c) return; editingCourierId = c.id; document.getElementById('newCourierName').value = c.name; document.getElementById('newCourierPlate').value = c.plate || ''; document.getElementById('btnAddCourier').textContent = 'Atualizar'; };
+        btn.onclick = () => {
+          if (!isOwnerAuthenticated) return openAdminLogin();
+          const c = couriers.find(x => x.id === Number(btn.dataset.edit)); if (!c) return; editingCourierId = c.id; document.getElementById('newCourierName').value = c.name; document.getElementById('newCourierPlate').value = c.plate || ''; document.getElementById('btnAddCourier').textContent = 'Atualizar';
+        };
       });
       cList.querySelectorAll('[data-rm]').forEach(btn => {
-        btn.onclick = () => { const id = Number(btn.dataset.rm); couriers = couriers.filter(c => c.id !== id); if (!couriers.some(c => c.active) && couriers[0]) couriers[0].active = true; inspectedCourierId = (couriers.find(c => c.active) || couriers[0]).id; saveCouriers(); applyProfileUI(); renderAdminPanel(); };
+        btn.onclick = () => {
+          if (!isOwnerAuthenticated) return openAdminLogin();
+          const id = Number(btn.dataset.rm); couriers = couriers.filter(c => c.id !== id); if (!couriers.some(c => c.active) && couriers[0]) couriers[0].active = true; inspectedCourierId = (couriers.find(c => c.active) || couriers[0]).id; saveCouriers(); applyProfileUI(); renderAdminPanel();
+        };
       });
 
       document.getElementById('adminProofTitle').textContent = `Fotos e Comprovantes — ${inspected ? inspected.name : 'Motoboy'}`;
@@ -1872,6 +2021,7 @@
     }
 
     document.getElementById('btnAddCourier').addEventListener('click', () => {
+      if (!isOwnerAuthenticated) { showToast('Apenas a Dona (logada) pode cadastrar motoboys.'); return openAdminLogin(); }
       const name = document.getElementById('newCourierName').value.trim();
       const plate = document.getElementById('newCourierPlate').value.trim().toUpperCase();
       if (!name) return showToast('Digite o nome do motoboy.');
@@ -1889,7 +2039,7 @@
       if (routes.length >= MAX_ROUTES) return showToast('Limite máximo de 70 rotas atingido!');
       isHomeMode = home; selectedCoords = null;
       document.getElementById('webSuggestList').innerHTML = '';
-      document.getElementById('ocrStatusText').textContent = 'Aponte para QR/código ou etiqueta do pacote';
+      document.getElementById('ocrStatusText').textContent = 'Aponte para QR/código, CEP ou etiqueta do pacote';
       document.getElementById('modalTitleText').textContent = home ? 'Adicionar Minha Casa / Base' : 'Novo Endereço de Entrega';
       document.getElementById('inputName').value = home ? 'Minha Casa' : '';
       document.getElementById('inputAddress').value = '';
