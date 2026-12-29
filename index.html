@@ -709,7 +709,7 @@
 
       <div class="cam-scanner-box" id="camScannerBox">
         <video id="camVideo" autoplay playsinline muted></video>
-        <div class="ocr-status" id="ocrStatusText">Aponte para QR/código, CEP ou etiqueta do pacote</div>
+        <div class="ocr-status" id="ocrStatusText">Aponte para a área de destino da etiqueta ou QR</div>
         <div style="display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap;">
           <button type="button" class="mini-btn primary" id="btnCaptureLabel">Ler Texto da Foto (OCR)</button>
           <button type="button" class="mini-btn danger" id="btnStopCamScan">Fechar</button>
@@ -1512,15 +1512,83 @@
       }
     });
 
+    function preprocessLabelCanvas(source) {
+      return new Promise((resolve) => {
+        const finalize = (imgEl) => {
+          const maxW = 1400;
+          const srcW = imgEl.width || imgEl.videoWidth || 1200;
+          const srcH = imgEl.height || imgEl.videoHeight || 900;
+          const scale = Math.min(1, maxW / srcW);
+          const w = Math.max(1, Math.round(srcW * scale));
+          const h = Math.max(1, Math.round(srcH * scale));
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(imgEl, 0, 0, w, h);
+
+          try {
+            const imgData = ctx.getImageData(0, 0, w, h);
+            const d = imgData.data;
+            for (let i = 0; i < d.length; i += 4) {
+              const gray = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+              const boosted = gray > 155 ? 255 : (gray < 95 ? 0 : gray);
+              d[i] = d[i + 1] = d[i + 2] = boosted;
+            }
+            ctx.putImageData(imgData, 0, 0);
+          } catch (e) {}
+          resolve(canvas);
+        };
+
+        if (source instanceof HTMLCanvasElement || source instanceof HTMLVideoElement) {
+          return finalize(source);
+        }
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          const img = new Image();
+          img.onload = () => finalize(img);
+          img.onerror = () => resolve(source);
+          img.src = ev.target.result;
+        };
+        reader.onerror = () => resolve(source);
+        reader.readAsDataURL(source);
+      });
+    }
+
     function parseLabelOcrText(rawText) {
-      const lines = (rawText || '').split(/\r?\n/).map(l => l.trim()).filter(l => l.length > 2);
-      const cepMatch = (rawText || '').match(/\b\d{5}-?\d{3}\b/);
-      const streetLine = lines.find(l => /\b(rua|av|avenida|alameda|travessa|estrada|rodovia|praça|cep)\b/i.test(l)) || '';
-      const nameLine = lines.find(l => l !== streetLine && !/^\d+$/.test(l)) || '';
-      return {
-        name: nameLine.slice(0, 60),
-        address: [streetLine, cepMatch ? cepMatch[0] : ''].filter(Boolean).join(' - ') || lines.slice(0, 2).join(', ')
-      };
+      const clean = (rawText || '').replace(/\r/g, '');
+      const lines = clean.split('\n').map(l => l.trim()).filter(l => l.length > 2);
+
+      const addrLine = lines.find(l => /^endere[cç]o\s*:/i.test(l));
+      const pickupLine = lines.find(l => /^retira\s+na\s*:/i.test(l));
+      const cepLine = lines.find(l => /\bcep\s*:?\s*\d{5}-?\d{3}\b/i.test(l));
+      const cityLine = lines.find(l => /cidade\s+de\s+destino\s*:/i.test(l));
+
+      const cepMatch = clean.match(/\b\d{5}-?\d{3}\b/);
+      const cep = cepMatch ? cepMatch[0].replace('-', '') : '';
+
+      let name = '';
+      if (pickupLine) {
+        name = pickupLine.replace(/^retira\s+na\s*:\s*/i, '').trim();
+      }
+      const recipientCandidate = lines.find(l =>
+        !/^(endere[cç]o|cep|cidade|complemento|retira|nf|seg|danfe|sp\d+|15ssp\d+)/i.test(l) &&
+        !/^\d{6,}$/.test(l) &&
+        /[a-zà-ú]{3,}/i.test(l)
+      );
+      if (!name && recipientCandidate) {
+        name = recipientCandidate.replace(/\(.*?\)/g, '').trim();
+      }
+
+      const street = addrLine
+        ? addrLine.replace(/^endere[cç]o\s*:\s*/i, '').trim()
+        : (lines.find(l => /\b(rua|av\.?|avenida|alameda|travessa|estrada|rodovia|pra[cç]a)\b/i.test(l) && !/batistini/i.test(l)) || '');
+
+      const city = cityLine ? cityLine.replace(/^cidade\s+de\s+destino\s*:\s*/i, '').trim() : '';
+      const cepFormatted = cepLine ? cepLine.replace(/^cep\s*:?\s*/i, '').trim() : (cep ? `${cep.slice(0, 5)}-${cep.slice(5)}` : '');
+
+      const address = [street, city, cepFormatted].filter(Boolean).join(' - ');
+      return { name: name.slice(0, 70), address };
     }
 
     async function runTesseractOnSource(source) {
@@ -1529,19 +1597,18 @@
         showToast('Leitor OCR indisponível no momento.');
         return;
       }
-      statusEl.textContent = 'Lendo etiqueta com OCR gratuito...';
+      statusEl.textContent = 'Melhorando contraste e lendo etiqueta...';
       try {
-        const { data } = await Tesseract.recognize(source, 'por');
+        const processed = await preprocessLabelCanvas(source);
+        const { data } = await Tesseract.recognize(processed, 'por');
         const parsed = parseLabelOcrText(data && data.text);
-        if (parsed.name && !document.getElementById('inputName').value.trim()) {
-          document.getElementById('inputName').value = parsed.name;
-        }
+        if (parsed.name) document.getElementById('inputName').value = parsed.name;
         if (parsed.address) {
           document.getElementById('inputAddress').value = parsed.address;
-          statusEl.textContent = 'Etiqueta lida! Buscando na web...';
+          statusEl.textContent = 'Etiqueta lida! Buscando coordenadas...';
           await handleNameWebSearch();
         } else {
-          statusEl.textContent = 'Texto pouco nítido. Ajuste ou digite.';
+          statusEl.textContent = 'Não achei rua/CEP claro. Tente aproximar a foto.';
         }
       } catch (e) {
         statusEl.textContent = 'Falha ao ler etiqueta.';
@@ -1562,7 +1629,7 @@
       try {
         camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
         video.srcObject = camStream;
-        statusEl.textContent = 'Aponte para QR/código, CEP ou etiqueta do pacote';
+        statusEl.textContent = 'Aponte para a área de destino da etiqueta ou QR';
 
         if ('BarcodeDetector' in window) {
           const detector = new BarcodeDetector({ formats: ['qr_code', 'code_128', 'ean_13'] });
@@ -1579,7 +1646,10 @@
                   if (obj.endereco || obj.address) document.getElementById('inputAddress').value = obj.endereco || obj.address;
                 } catch (e) {
                   if (extractCep(raw)) document.getElementById('inputAddress').value = raw;
-                  else document.getElementById('inputName').value = raw;
+                  else {
+                    statusEl.textContent = 'Código de triagem lido; use Ler Texto da Foto (OCR) para o endereço.';
+                    return;
+                  }
                 }
                 await handleNameWebSearch();
               }
@@ -2038,7 +2108,7 @@
       if (routes.length >= MAX_ROUTES) return showToast('Limite máximo de 70 rotas atingido!');
       isHomeMode = home; selectedCoords = null;
       document.getElementById('webSuggestList').innerHTML = '';
-      document.getElementById('ocrStatusText').textContent = 'Aponte para QR/código, CEP ou etiqueta do pacote';
+      document.getElementById('ocrStatusText').textContent = 'Aponte para a área de destino da etiqueta ou QR';
       document.getElementById('modalTitleText').textContent = home ? 'Adicionar Minha Casa / Base' : 'Novo Endereço de Entrega';
       document.getElementById('inputName').value = home ? 'Minha Casa' : '';
       document.getElementById('inputAddress').value = '';
