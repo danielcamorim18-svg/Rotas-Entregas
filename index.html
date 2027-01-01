@@ -726,7 +726,7 @@
 
       <div class="form-group">
         <label>Endereço completo ou CEP (auto-preenche grátis)</label>
-        <input type="text" id="inputAddress" placeholder="Ex: 08570-000 ou Av. Ítalo Adami, 1250 - Itaquaquecetuba" />
+        <input type="text" id="inputAddress" placeholder="Ex: Rua X, 123, Praia Grande - SP • ou CEP 11700-000" />
       </div>
 
       <div class="modal-actions">
@@ -835,7 +835,7 @@
   <!-- Firebase Realtime Database Sync (Projeto ProRota) -->
   <script type="module">
     import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.1.0/firebase-app.js';
-    import { getDatabase, ref, set, onValue } from 'https://www.gstatic.com/firebasejs/11.1.0/firebase-database.js';
+    import { getDatabase, ref, set, update, onValue, onDisconnect, serverTimestamp } from 'https://www.gstatic.com/firebasejs/11.1.0/firebase-database.js';
 
     const firebaseConfig = {
       apiKey: "AIzaSyD5ypmdmqAcJAJrlfzpvr-L2tukK6I9NJk",
@@ -861,18 +861,40 @@
 
     window.RotaProSync = {
       pushCouriers(couriersList) {
-        set(ref(db, `${COMPANY_ROOM}/couriers`), couriersList || []).catch(() => {});
+        // Cadastro (nome/placa) apenas: presença/GPS vai no nó próprio abaixo,
+        // para um aparelho nunca sobrescrever a posição ao vivo do outro.
+        const clean = (couriersList || []).map(c => ({ id: c.id, name: c.name, plate: c.plate || '', token: c.token || '' }));
+        set(ref(db, `${COMPANY_ROOM}/couriers`), clean).catch(() => {});
       },
       pushRoutes(courierId, routesList) {
         set(ref(db, `${COMPANY_ROOM}/routes/${courierId}`), sanitizeRoutesForDb(routesList)).catch(() => {});
+      },
+      pushPresence(courierId, presence) {
+        const node = ref(db, `${COMPANY_ROOM}/presence/${courierId}`);
+        if (presence && presence.greenLight) {
+          onDisconnect(node).update({ greenLight: false, lastSeenTs: serverTimestamp() }).catch(() => {});
+        }
+        update(node, presence || {}).catch(() => {});
       }
     };
+
+    // Posição ao vivo de cada motoboy (a dona acompanha por aqui, em tempo real)
+    onValue(ref(db, `${COMPANY_ROOM}/presence`), (snap) => {
+      const remote = snap.val();
+      if (!remote || typeof remote !== 'object') return;
+      window.dispatchEvent(new CustomEvent('rotapro-presence', { detail: remote }));
+    });
 
     onValue(ref(db, `${COMPANY_ROOM}/couriers`), (snap) => {
       const remote = snap.val();
       if (Array.isArray(remote) && remote.length > 0) {
         try {
-          localStorage.setItem('rotapro_couriers_v1', JSON.stringify(remote));
+          const local = JSON.parse(localStorage.getItem('rotapro_couriers_v1') || '[]');
+          const merged = remote.map(rc => {
+            const lc = local.find(c => String(c.id) === String(rc.id)) || {};
+            return { ...lc, ...rc, trackingConsent: Boolean(lc.trackingConsent), greenLight: Boolean(lc.greenLight), lastLocation: lc.lastLocation || null, trail: Array.isArray(lc.trail) ? lc.trail : [], lastSeen: lc.lastSeen || null, lastSeenTs: lc.lastSeenTs || null };
+          });
+          localStorage.setItem('rotapro_couriers_v1', JSON.stringify(merged));
           window.dispatchEvent(new Event('storage'));
         } catch (e) {}
       }
@@ -992,6 +1014,11 @@
     let camStream = null;
     let barcodeTimer = null;
     let cepDebounceTimer = null;
+    let searchSeq = 0;
+    let lastPresencePushAt = 0;
+    let lastPresencePoint = null;
+    let lastFitSignature = '';
+    let lastPresenceRemote = null;
     let map, markersLayer, routeLine, trailLine, userMarker;
 
     function routesKeyFor(courierId) { return `rotapro_rotas_courier_${courierId}`; }
@@ -1008,6 +1035,10 @@
     }
 
     let routes = loadRoutesFor(activeCourierId);
+
+    function escapeHtml(v) {
+      return String(v == null ? '' : v).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+    }
 
     function showToast(msg) {
       const t = document.getElementById('toast');
@@ -1039,20 +1070,42 @@
       notifySync('routes_updated', { courierId: targetId });
     }
 
-    function saveCouriers() {
+    // Local por padrão: abrir o app (dona ou motoboy) NUNCA sobrescreve o
+    // banco com a cópia velha deste aparelho. Só o cadastro feito pela dona
+    // (syncRegistry=true) e a presença/GPS sobem para o Firebase.
+    function saveCouriers(syncRegistry = false) {
       writeJsonStorage(COURIERS_KEY, couriers);
-      if (window.RotaProSync && typeof window.RotaProSync.pushCouriers === 'function') {
+      if (syncRegistry && window.RotaProSync && typeof window.RotaProSync.pushCouriers === 'function') {
         window.RotaProSync.pushCouriers(couriers);
       }
       notifySync('couriers_updated', {});
     }
 
-    window.onFirebaseSyncReady = function () {
-      if (window.RotaProSync) {
-        window.RotaProSync.pushCouriers(couriers);
-        window.RotaProSync.pushRoutes(activeCourierId, routes);
-      }
-    };
+    window.onFirebaseSyncReady = function () { /* só escuta; não empurra cópia local */ };
+
+    window.addEventListener('rotapro-presence', (ev) => {
+      const remote = ev.detail || {};
+      lastPresenceRemote = remote;
+      let changed = false;
+      Object.keys(remote).forEach((id) => {
+        const c = couriers.find(x => String(x.id) === String(id));
+        const pr = remote[id];
+        if (!c || !pr) return;
+        if (String(c.id) === String(activeCourierId) && liveTrackWatchId !== null) return; // meu GPS local manda
+        c.trackingConsent = Boolean(pr.trackingConsent);
+        c.greenLight = Boolean(pr.greenLight);
+        if (pr.lat != null && pr.lng != null) c.lastLocation = { lat: pr.lat, lng: pr.lng };
+        if (Array.isArray(pr.trail)) c.trail = pr.trail;
+        c.lastSeenTs = pr.lastSeenTs || c.lastSeenTs || null;
+        c.lastSeen = c.lastSeenTs ? new Date(c.lastSeenTs).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : c.lastSeen;
+        changed = true;
+      });
+      if (!changed) return;
+      writeJsonStorage(COURIERS_KEY, couriers);
+      applyGreenLightUI();
+      if (map) { updateUserMarker(); drawCourierTrail(); }
+      if (document.getElementById('adminPanelModal').classList.contains('open')) renderAdminPanel();
+    });
 
     function buildCourierLink(courier) {
       const base = `${window.location.origin}${window.location.pathname}`;
@@ -1084,8 +1137,8 @@
         btn.className = 'driver-choice-btn';
         btn.innerHTML = `
           <div>
-            <strong><i class="fa-solid fa-motorcycle"></i> ${c.name}</strong>
-            <small>${c.plate ? 'Placa: ' + c.plate + ' • ' : ''}${listC.length} rota(s) • ${pendingC} pendente(s)</small>
+            <strong><i class="fa-solid fa-motorcycle"></i> ${escapeHtml(c.name)}</strong>
+            <small>${c.plate ? 'Placa: ' + escapeHtml(c.plate) + ' • ' : ''}${listC.length} rota(s) • ${pendingC} pendente(s)</small>
           </div>
           <i class="fa-solid fa-chevron-right" style="color:#a3e635;"></i>
         `;
@@ -1175,12 +1228,31 @@
       applyGreenLightUI();
     }
 
+    function pushPresenceNow(force = false) {
+      const c = getActiveCourier();
+      if (!c || !window.RotaProSync || typeof window.RotaProSync.pushPresence !== 'function') return;
+      const now = Date.now();
+      const movedKm = (lastPresencePoint && c.lastLocation) ? distanceKm(lastPresencePoint, c.lastLocation) : Infinity;
+      if (!force && now - lastPresencePushAt < 10000 && movedKm < 0.02) return; // no máx. 1 envio/10s ou 20m
+      lastPresencePushAt = now;
+      lastPresencePoint = c.lastLocation ? { ...c.lastLocation } : null;
+      window.RotaProSync.pushPresence(c.id, {
+        lat: c.lastLocation ? c.lastLocation.lat : null,
+        lng: c.lastLocation ? c.lastLocation.lng : null,
+        trail: Array.isArray(c.trail) ? c.trail.slice(-250) : [],
+        greenLight: Boolean(c.greenLight),
+        trackingConsent: Boolean(c.trackingConsent),
+        lastSeenTs: c.lastSeenTs || now
+      });
+    }
+
     function recordCourierLocation(coords, forceRecord = false) {
       const c = getActiveCourier();
       if (!c) return;
       if (!forceRecord && !(c.greenLight && c.trackingConsent)) return;
 
       c.lastLocation = { lat: coords.lat, lng: coords.lng };
+      c.lastSeenTs = Date.now();
       c.lastSeen = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
       const trail = Array.isArray(c.trail) ? c.trail : [];
       const last = trail[trail.length - 1];
@@ -1190,6 +1262,26 @@
         c.trail = trail;
       }
       saveCouriers();
+      if (c.greenLight && c.trackingConsent) pushPresenceNow(false);
+    }
+
+    function startLiveTracking() {
+      if (liveTrackWatchId !== null || !navigator.geolocation) return;
+      let gpsErrorShown = false;
+      liveTrackWatchId = navigator.geolocation.watchPosition(
+        (pos) => {
+          userLocation = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+          recordCourierLocation(userLocation, true);
+          updateUserMarker();
+          drawCourierTrail();
+        },
+        () => { if (!gpsErrorShown) { gpsErrorShown = true; showToast('Não foi possível ler o GPS contínuo. Verifique a permissão de localização.'); } },
+        { enableHighAccuracy: true, maximumAge: 2000 }
+      );
+    }
+
+    function stopLiveTracking() {
+      if (liveTrackWatchId !== null) { navigator.geolocation.clearWatch(liveTrackWatchId); liveTrackWatchId = null; }
     }
 
     function toggleGreenLight() {
@@ -1204,25 +1296,19 @@
 
         c.greenLight = true;
         c.trail = [];
+        c.lastSeenTs = Date.now();
         saveCouriers();
         applyGreenLightUI();
-        showToast('Sinal Verde! Percurso em tempo real iniciado.');
-
-        liveTrackWatchId = navigator.geolocation.watchPosition(
-          (pos) => {
-            userLocation = { lat: pos.coords.latitude, lng: pos.coords.longitude };
-            recordCourierLocation(userLocation, true);
-            updateUserMarker();
-            drawCourierTrail();
-          },
-          () => showToast('Não foi possível ler o GPS contínuo.'),
-          { enableHighAccuracy: true, maximumAge: 2000 }
-        );
+        pushPresenceNow(true);
+        startLiveTracking();
+        showToast('Sinal Verde! A dona já consegue te acompanhar em tempo real.');
       } else {
         c.greenLight = false;
-        if (liveTrackWatchId !== null) { navigator.geolocation.clearWatch(liveTrackWatchId); liveTrackWatchId = null; }
+        c.lastSeenTs = Date.now();
+        stopLiveTracking();
         saveCouriers();
         applyGreenLightUI();
+        pushPresenceNow(true);
         showToast('Percurso encerrado. Monitoramento pausado.');
       }
     }
@@ -1233,9 +1319,10 @@
       c.trackingConsent = e.target.checked;
       if (!e.target.checked && c.greenLight) {
         c.greenLight = false;
-        if (liveTrackWatchId !== null) { navigator.geolocation.clearWatch(liveTrackWatchId); liveTrackWatchId = null; }
+        stopLiveTracking();
       }
-      saveCouriers(); applyGreenLightUI();
+      c.lastSeenTs = Date.now();
+      saveCouriers(); applyGreenLightUI(); pushPresenceNow(true);
     });
     document.getElementById('btnToggleGreenLight').addEventListener('click', toggleGreenLight);
 
@@ -1255,6 +1342,8 @@
       applyProfileUI();
       requestGeolocation(false);
       renderAll();
+      const me = getActiveCourier();
+      if (me && me.greenLight && me.trackingConsent && (isDriverLinkMode || sessionStorage.getItem(ROLE_KEY) === 'driver')) startLiveTracking();
     }
 
     function requestGeolocation(centerOnFound = true) {
@@ -1309,22 +1398,33 @@
       const startPt = (inspected && inspected.id === activeCourierId) ? userLocation : ((inspected && inspected.trackingConsent && inspected.lastLocation) || null);
       const waypoints = [];
       if (startPt) waypoints.push(startPt);
-      pending.slice(0, 25).forEach(p => waypoints.push({ lat: p.lat, lng: p.lng }));
+      pending.forEach(p => waypoints.push({ lat: p.lat, lng: p.lng }));
       if (waypoints.length < 2) return;
 
-      const coordsStr = waypoints.map(pt => `${pt.lng},${pt.lat}`).join(';');
       try {
         infoBar.classList.add('show');
         infoText.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> Traçando rota pelas ruas...`;
-        const res = await fetch(`https://router.project-osrm.org/route/v1/driving/${coordsStr}?overview=full&geometries=geojson`);
-        const data = await res.json();
-        if (data.code === 'Ok' && data.routes && data.routes.length > 0) {
-          const r = data.routes[0];
+        // OSRM em trechos de até 25 pontos (com 1 ponto de emenda), para
+        // desenhar a rota inteira mesmo com 70 paradas.
+        const allLatLngs = [];
+        let totalDist = 0, totalDur = 0, okChunks = 0;
+        for (let i = 0; i < waypoints.length - 1; i += 24) {
+          const chunk = waypoints.slice(i, i + 25);
+          const coordsStr = chunk.map(pt => `${pt.lng},${pt.lat}`).join(';');
+          const res = await fetch(`https://router.project-osrm.org/route/v1/driving/${coordsStr}?overview=full&geometries=geojson`);
+          const data = await res.json();
+          if (data.code === 'Ok' && data.routes && data.routes.length > 0) {
+            const r = data.routes[0];
+            totalDist += r.distance; totalDur += r.duration; okChunks++;
+            r.geometry.coordinates.forEach(c => allLatLngs.push([c[1], c[0]]));
+          }
+        }
+        if (okChunks > 0 && allLatLngs.length > 1) {
           routeLine.setStyle({ dashArray: null, color: '#2563eb', weight: 5 });
-          routeLine.setLatLngs(r.geometry.coordinates.map(c => [c[1], c[0]]));
-          const km = (r.distance / 1000).toFixed(1);
-          const min = Math.max(1, Math.round(r.duration / 60));
-          infoText.innerHTML = `<i class="fa-solid fa-diamond-turn-right"></i> Rota real: <span>${km} km</span> • <span>${min} min</span>`;
+          routeLine.setLatLngs(allLatLngs);
+          const km = (totalDist / 1000).toFixed(1);
+          const min = Math.max(1, Math.round(totalDur / 60));
+          infoText.innerHTML = `<i class="fa-solid fa-diamond-turn-right"></i> Rota real: <span>${km} km</span> • <span>${min} min</span> • <span>${pending.length} parada(s)</span>`;
           if (showAlert) showToast(`Rota traçada pelas ruas (${km} km)!`);
           return;
         }
@@ -1418,43 +1518,111 @@
         const data = await res.json();
         if (data && !data.erro) {
           const formatted = [data.logradouro, data.bairro, `${data.localidade} - ${data.uf}`, `CEP ${data.cep}`].filter(Boolean).join(', ');
-          return [{ name: data.logradouro || `CEP ${data.cep}`, display_name: formatted, lat: null, lon: null }];
+          return { name: data.logradouro || `CEP ${data.cep}`, display_name: formatted, lat: null, lon: null, cepData: data };
         }
       } catch (e) {}
-      return [];
+      return null;
     }
 
-    async function searchAddressesOnWeb(query) {
-      const trimmed = (query || '').trim();
-      if (!trimmed) return [];
-      const cepDigits = extractCep(trimmed);
-      if (cepDigits && trimmed.replace(/\D/g, '').length === 8) {
-        const viaCepResults = await lookupCepAddress(cepDigits);
-        if (viaCepResults.length > 0) {
-          const geo = await searchNominatim(viaCepResults[0].display_name);
-          if (geo.length > 0) return geo;
-          return viaCepResults;
-        }
+    function normalizeText(t) {
+      return String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    }
+
+    function resultCityUf(r) {
+      const a = (r && r.address) || {};
+      const city = a.city || a.town || a.village || a.municipality || a.county || '';
+      const uf = a.state_code || (a.state && a.state.length === 2 ? a.state : '') || '';
+      return { city, uf: uf ? uf.toUpperCase() : '' };
+    }
+
+    async function nominatimFetch(q, useViewbox) {
+      const params = new URLSearchParams({
+        format: 'jsonv2', addressdetails: '1', limit: '8',
+        countrycodes: 'br', 'accept-language': 'pt-BR', q
+      });
+      if (useViewbox) {
+        const bias = userLocation || DEFAULT_CENTER;
+        // viewbox SEM bounded = só uma preferência, não um cercado. Mesmo
+        // assim ele empurra os resultados de perto para o topo e enche a
+        // lista, escondendo cidade longe (ex.: Praia Grande visto de Itaquá).
+        params.set('viewbox', `${bias.lng - 0.35},${bias.lat + 0.35},${bias.lng + 0.35},${bias.lat - 0.35}`);
       }
-      return await searchNominatim(trimmed);
-    }
-
-    async function searchNominatim(trimmed) {
-      const bias = userLocation || DEFAULT_CENTER;
-      const viewbox = `${bias.lng - 0.35},${bias.lat + 0.35},${bias.lng + 0.35},${bias.lat - 0.35}`;
       try {
-        const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&limit=5&countrycodes=br&viewbox=${encodeURIComponent(viewbox)}&q=${encodeURIComponent(trimmed)}`);
+        const res = await fetch(`https://nominatim.openstreetmap.org/search?${params.toString()}`);
         const data = await res.json();
         return Array.isArray(data) ? data : [];
       } catch (e) { return []; }
     }
 
+    // Busca no Brasil inteiro: junta a consulta com preferência local e a
+    // consulta nacional (sem viewbox), sem duplicar, e ordena colocando na
+    // frente quem bate com a cidade digitada; depois, os mais perto do GPS.
+    async function searchNominatim(query) {
+      const q = String(query || '').trim().replace(/\s+/g, ' ');
+      if (!q) return [];
+      const [local, nacional] = await Promise.all([nominatimFetch(q, true), nominatimFetch(q, false)]);
+      const seen = new Set();
+      const merged = [];
+      [...nacional, ...local].forEach(r => {
+        const key = r.place_id || `${r.osm_type || ''}${r.osm_id || ''}` || r.display_name;
+        if (seen.has(key)) return;
+        seen.add(key);
+        merged.push(r);
+      });
+      const qNorm = normalizeText(q);
+      const bias = userLocation || DEFAULT_CENTER;
+      const score = (r) => {
+        const { city } = resultCityUf(r);
+        let sc = 0;
+        if (city && qNorm.includes(normalizeText(city))) sc -= 1000; // cidade digitada manda
+        const lat = parseFloat(r.lat), lng = parseFloat(r.lon);
+        if (!Number.isNaN(lat) && !Number.isNaN(lng)) sc += Math.min(distanceKm(bias, { lat, lng }), 900);
+        return sc;
+      };
+      return merged.sort((a, b) => score(a) - score(b)).slice(0, 8);
+    }
+
+    async function searchAddressesOnWeb(query) {
+      const trimmed = String(query || '').trim();
+      if (!trimmed) return [];
+      const cepDigits = extractCep(trimmed);
+      if (cepDigits) {
+        const viaCep = await lookupCepAddress(cepDigits);
+        if (viaCep && viaCep.cepData) {
+          const d = viaCep.cepData;
+          const numberMatch = trimmed.replace(/\d{5}-?\d{3}/, ' ').match(/\b(\d{1,6})\b/);
+          const streetWithNumber = [d.logradouro, numberMatch ? numberMatch[1] : ''].filter(Boolean).join(', ');
+          const tries = [
+            [streetWithNumber, d.bairro, d.localidade, d.uf].filter(Boolean).join(', '),
+            [d.logradouro, d.localidade, d.uf].filter(Boolean).join(', '),
+            [d.bairro, d.localidade, d.uf].filter(Boolean).join(', ')
+          ].filter(Boolean);
+          for (const t of tries) {
+            const geo = await searchNominatim(t);
+            if (geo.length > 0) return geo;
+          }
+          return [viaCep]; // sem coordenada: a tela pede para escolher/completar
+        }
+      }
+      let results = await searchNominatim(trimmed);
+      if (results.length === 0) {
+        // Tenta sem acento e sem o número da casa (rua pode não ter numeração no mapa)
+        const semAcento = normalizeText(trimmed);
+        if (semAcento !== trimmed.toLowerCase()) results = await searchNominatim(semAcento);
+      }
+      if (results.length === 0) {
+        const semNumero = trimmed.replace(/,?\s*\b\d{1,6}\b(?=\s*(,|$|-))/, '').trim();
+        if (semNumero && semNumero !== trimmed) results = await searchNominatim(semNumero);
+      }
+      return results;
+    }
+
     async function geocodeAddress(query) {
       const results = await searchAddressesOnWeb(query);
       const valid = results.find(r => r.lat != null && r.lon != null);
-      if (valid) return { lat: parseFloat(valid.lat), lng: parseFloat(valid.lon) };
-      const base = userLocation || DEFAULT_CENTER;
-      return { lat: base.lat + (Math.random() - 0.5) * 0.02, lng: base.lng + (Math.random() - 0.5) * 0.02 };
+      // NUNCA inventar um ponto aleatório: endereço errado no mapa é pior
+      // do que avisar que não achou e pedir cidade/UF ou CEP.
+      return valid ? { lat: parseFloat(valid.lat), lng: parseFloat(valid.lon) } : null;
     }
 
     function renderSuggestions(results) {
@@ -1462,15 +1630,18 @@
       box.innerHTML = '';
       results.forEach(r => {
         const title = r.name || (r.display_name || '').split(',')[0] || 'Local encontrado';
+        const { city, uf } = resultCityUf(r);
+        const cityLabel = city ? `${city}${uf ? ' - ' + uf : ''}` : '';
         const btn = document.createElement('button');
         btn.type = 'button'; btn.className = 'suggest-item';
-        btn.innerHTML = `<strong>${title}</strong><small>${r.display_name}</small>`;
+        btn.innerHTML = `<strong>${escapeHtml(title)}${cityLabel ? ' • ' + escapeHtml(cityLabel) : ''}</strong><small>${escapeHtml(r.display_name || '')}</small>`;
         btn.onclick = () => {
           const nameInput = document.getElementById('inputName');
           if (!nameInput.value.trim()) nameInput.value = title;
           document.getElementById('inputAddress').value = r.display_name;
           selectedCoords = (r.lat != null && r.lon != null) ? { lat: parseFloat(r.lat), lng: parseFloat(r.lon) } : null;
-          box.innerHTML = ''; showToast('Endereço selecionado da web!');
+          box.innerHTML = '';
+          showToast(selectedCoords ? 'Endereço selecionado!' : 'Achei a rua, mas sem ponto exato: confira e toque em Salvar para tentar de novo.');
         };
         box.appendChild(btn);
       });
@@ -1478,38 +1649,29 @@
 
     async function handleNameWebSearch() {
       const q = document.getElementById('inputAddress').value.trim() || document.getElementById('inputName').value.trim();
-      if (!q) return showToast('Digite, cole um CEP ou leia um nome para buscar.');
-      showToast('Buscando CEP / endereço na web...');
+      if (!q) return showToast('Digite o endereço com cidade e UF, cole um CEP ou leia a etiqueta.');
+      const seq = ++searchSeq;
+      showToast('Buscando endereço...');
       const results = await searchAddressesOnWeb(q);
-      if (results.length === 0) return showToast('Nenhum endereço encontrado.');
+      if (seq !== searchSeq) return;
+      if (results.length === 0) return showToast('Não achei. Tente: rua, número, cidade - UF (ex.: Praia Grande - SP) ou o CEP.');
       renderSuggestions(results);
     }
 
+    // Sugestões enquanto digita (a partir de 5 letras, com pausa para não
+    // estourar o limite do serviço gratuito de mapas)
     document.getElementById('inputAddress').addEventListener('input', (e) => {
       const val = e.target.value.trim();
       selectedCoords = null;
       clearTimeout(cepDebounceTimer);
-      const cepDigits = extractCep(val);
-      if (cepDigits && val.replace(/\D/g, '').length >= 8) {
-        cepDebounceTimer = setTimeout(async () => {
-          const results = await searchAddressesOnWeb(val);
-          if (results.length > 0) {
-            renderSuggestions(results);
-            if (!document.getElementById('inputAddress').value.includes(',')) {
-              document.getElementById('inputAddress').value = results[0].display_name;
-            }
-            if (results[0].lat != null && results[0].lon != null) {
-              selectedCoords = { lat: parseFloat(results[0].lat), lng: parseFloat(results[0].lon) };
-            }
-            showToast('CEP encontrado automaticamente!');
-          }
-        }, 350);
-      } else if (val.length >= 10) {
-        cepDebounceTimer = setTimeout(async () => {
-          const results = await searchNominatim(val);
-          if (results.length > 0) renderSuggestions(results);
-        }, 650);
-      }
+      if (val.length < 5) { document.getElementById('webSuggestList').innerHTML = ''; return; }
+      cepDebounceTimer = setTimeout(async () => {
+        const seq = ++searchSeq;
+        const results = await searchAddressesOnWeb(val);
+        if (seq !== searchSeq) return; // chegou resposta velha, ignora
+        if (document.getElementById('inputAddress').value.trim() !== val) return;
+        if (results.length > 0) renderSuggestions(results);
+      }, 700);
     });
 
     function preprocessLabelCanvas(source) {
@@ -1721,7 +1883,7 @@
         const pinClass = item.done ? 'done-pin' : (item.isHome ? 'home-pin' : '');
         const pinIcon = L.divIcon({ className: '', html: `<div class="custom-pin ${pinClass}"><span>${item.isHome ? 'H' : num}</span></div>`, iconSize: [30, 30], iconAnchor: [15, 30] });
         const marker = L.marker([item.lat, item.lng], { icon: pinIcon }).addTo(markersLayer);
-        marker.bindPopup(`<b>#${num} ${item.name}</b><br>${item.address}${item.done ? '<br><span style="color:#059669;font-weight:700;">ENTREGUE</span>' : ''}`);
+        marker.bindPopup(`<b>#${num} ${escapeHtml(item.name)}</b><br>${escapeHtml(item.address)}${item.done ? '<br><span style="color:#059669;font-weight:700;">ENTREGUE</span>' : ''}`);
         if (!item.done) latlngs.push([item.lat, item.lng]);
 
         const card = document.createElement('div');
@@ -1737,7 +1899,7 @@
             <div class="proof-box">
               ${item.photo ? `<img src="${item.photo}" class="proof-thumb" alt="Comprovante" onclick="window.open(this.src)" />` : `<i class="fa-solid fa-circle-check" style="color:#059669;font-size:22px;"></i>`}
               <div class="proof-meta">
-                <strong>Entregue • Recebeu: ${item.receiver || 'Confirmado'}</strong>
+                <strong>Entregue • Recebeu: ${escapeHtml(item.receiver || 'Confirmado')}</strong>
                 <small>${item.courierName ? 'Motoboy: ' + item.courierName + ' • ' : ''}${item.doneAt || ''}</small>
               </div>
             </div>
@@ -1755,7 +1917,7 @@
           </div>
           <div class="card-body">
             <div class="card-top">
-              <div><div class="dest-name">${item.name}</div><div class="dest-addr">${item.address}</div></div>
+              <div><div class="dest-name">${escapeHtml(item.name)}</div><div class="dest-addr">${escapeHtml(item.address)}</div></div>
               <button class="del-btn" data-del="${index}" title="Remover"><i class="fa-solid fa-trash-can"></i></button>
             </div>
             ${proofHtml}
@@ -1773,7 +1935,8 @@
         list.appendChild(card);
       });
 
-      if (latlngs.length > 0 && !isFollowMode) map.fitBounds(L.latLngBounds(latlngs), { padding: [35, 35], maxZoom: 15 });
+      const fitSig = latlngs.map(pt => pt.join(',')).join('|');
+      if (latlngs.length > 0 && !isFollowMode && fitSig !== lastFitSignature) { lastFitSignature = fitSig; map.fitBounds(L.latLngBounds(latlngs), { padding: [35, 35], maxZoom: 15 }); }
       else if (inspected && inspected.trackingConsent && inspected.lastLocation) map.setView([inspected.lastLocation.lat, inspected.lastLocation.lng], 14);
 
       drawStreetRoute(false); attachListEvents(isViewingOwn, inspected.id);
@@ -1907,10 +2070,12 @@
         if (proofIsOwn) routes = targetRoutes;
         saveRoutes(proofTargetCourierId, targetRoutes, true);
 
-        if (targetCourier) {
+        if (targetCourier && proofIsOwn) {
+          targetCourier.lastSeenTs = Date.now();
           targetCourier.lastSeen = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
           if (userLocation) targetCourier.lastLocation = { lat: userLocation.lat, lng: userLocation.lng };
           saveCouriers();
+          pushPresenceNow(true);
         }
 
         closeProofModal();
@@ -1949,7 +2114,7 @@
 
       profile = { company, courier, plate, adminPass };
       writeJsonStorage(PROFILE_KEY, profile);
-      if (courier && isOwnerAuthenticated) { const active = getActiveCourier(); if (active) { active.name = courier; active.plate = plate || active.plate; } saveCouriers(); }
+      if (courier && isOwnerAuthenticated) { const active = getActiveCourier(); if (active) { active.name = courier; active.plate = plate || active.plate; } saveCouriers(true); }
       applyProfileUI(); closeCompanyModal(); showToast('Cadastro salvo!');
     });
 
@@ -1984,9 +2149,9 @@
       item.className = 'proof-item';
       item.innerHTML = `
         ${p.photo ? `<img src="${p.photo}" onclick="window.open(this.src)" />` : `<div style="height:78px;background:#e2e8f0;border-radius:8px;display:flex;align-items:center;justify-content:center;margin-bottom:4px;"><i class="fa-solid fa-user-check"></i></div>`}
-        <div><strong>${p.name}</strong></div>
+        <div><strong>${escapeHtml(p.name)}</strong></div>
         ${showCourierLabel && p.courierName ? `<div style="color:#0f172a;font-weight:700;">Moto: ${p.courierName}</div>` : ''}
-        <div style="color:#166534;">Recebeu: ${p.receiver || '-'}</div>
+        <div style="color:#166534;">Recebeu: ${escapeHtml(p.receiver || '-')}</div>
         <div style="color:#64748b;">${p.doneAt || ''}</div>
       `;
       return item;
@@ -2019,7 +2184,10 @@
         const shareLink = buildCourierLink(c);
         const waText = encodeURIComponent(`Olá ${c.name}, acesse o otimizador de rotas da ${profile.company || 'transportadora'}: ${shareLink}`);
         const isSelected = inspected && inspected.id === c.id;
-        const statusBadge = (c.greenLight && c.trackingConsent) ? '<span class="badge-active">SINAL VERDE</span>' : (c.trackingConsent ? '<span class="badge-warn">AGUARDANDO SINAL</span>' : '<span class="badge-warn">SEM PERMISSÃO</span>');
+        const ageSec = c.lastSeenTs ? Math.max(0, Math.round((Date.now() - c.lastSeenTs) / 1000)) : null;
+        const isLiveNow = Boolean(c.greenLight && c.trackingConsent && ageSec !== null && ageSec <= 60);
+        const statusBadge = isLiveNow ? '<span class="badge-active">AO VIVO AGORA</span>' : (c.greenLight && c.trackingConsent ? '<span class="badge-warn">SINAL PERDIDO</span>' : (c.trackingConsent ? '<span class="badge-warn">AGUARDANDO SINAL</span>' : '<span class="badge-warn">SEM PERMISSÃO</span>'));
+        const gpsText = !c.trackingConsent ? 'bloqueado pelo motoboy' : (ageSec === null ? 'aguardando primeiro GPS' : (ageSec <= 60 ? `atualizado há ${ageSec}s` : `último sinal há ${Math.round(ageSec / 60)} min (${c.lastSeen || ''})`));
 
         const div = document.createElement('div');
         div.className = `courier-card ${isSelected ? 'selected' : ''}`;
@@ -2035,7 +2203,7 @@
               ${couriers.length > 1 ? `<button class="mini-btn danger" data-rm="${c.id}">Excluir</button>` : ''}
             </div>
           </div>
-          <div style="font-size:11px;color:#475569;">Etapa: <strong>${etapaC}</strong> • Entregas: ${doneC}/${listC.length} • GPS: ${c.trackingConsent ? (c.lastSeen || 'aguardando') : 'bloqueado pelo motoboy'}</div>
+          <div style="font-size:11px;color:#475569;">Etapa: <strong>${etapaC}</strong> • Entregas: ${doneC}/${listC.length} • GPS: ${gpsText}</div>
           <div class="link-box">
             <span>${shareLink}</span>
             <div style="display:flex;gap:4px;flex-shrink:0;">
@@ -2068,7 +2236,7 @@
       cList.querySelectorAll('[data-rm]').forEach(btn => {
         btn.onclick = () => {
           if (!isOwnerAuthenticated) return openAdminLogin();
-          const id = Number(btn.dataset.rm); couriers = couriers.filter(c => c.id !== id); if (!couriers.some(c => c.active) && couriers[0]) couriers[0].active = true; inspectedCourierId = (couriers.find(c => c.active) || couriers[0]).id; saveCouriers(); applyProfileUI(); renderAdminPanel();
+          const id = Number(btn.dataset.rm); couriers = couriers.filter(c => c.id !== id); if (!couriers.some(c => c.active) && couriers[0]) couriers[0].active = true; inspectedCourierId = (couriers.find(c => c.active) || couriers[0]).id; saveCouriers(true); applyProfileUI(); renderAdminPanel();
         };
       });
 
@@ -2097,7 +2265,7 @@
       if (editingCourierId !== null) { const c = couriers.find(x => x.id === editingCourierId); if (c) { c.name = name; c.plate = plate; } editingCourierId = null; document.getElementById('btnAddCourier').textContent = 'Salvar'; }
       else { const newId = Date.now(); couriers.push({ id: newId, name, plate, token: 'moto-' + Math.random().toString(36).slice(2, 7), active: couriers.length === 0, trackingConsent: false, greenLight: false, lastLocation: null, trail: [], lastSeen: null }); inspectedCourierId = newId; }
       document.getElementById('newCourierName').value = ''; document.getElementById('newCourierPlate').value = '';
-      saveCouriers(); applyProfileUI(); renderAdminPanel(); showToast('Motoboy salvo e link gerado!');
+      saveCouriers(true); applyProfileUI(); renderAdminPanel(); showToast('Motoboy salvo e link gerado!');
     });
 
     const closeAdminPanel = () => { editingCourierId = null; document.getElementById('adminPanelModal').classList.remove('open'); };
@@ -2134,6 +2302,11 @@
       if (!address) return showToast('Digite ou selecione o endereço completo.');
       const btn = document.getElementById('btnSaveAddress'); btn.textContent = 'Buscando no mapa...'; btn.disabled = true;
       const coords = selectedCoords || await geocodeAddress(address);
+      if (!coords) {
+        btn.textContent = 'Salvar Rota'; btn.disabled = false;
+        return showToast('Não achei esse endereço no mapa. Inclua cidade - UF ou CEP e escolha uma sugestão da lista.');
+      }
+      if (routes.length >= MAX_ROUTES) { btn.textContent = 'Salvar Rota'; btn.disabled = false; return showToast('Limite máximo de 70 rotas atingido!'); }
       routes.push({ id: Date.now(), name, address, lat: coords.lat, lng: coords.lng, isHome: isHomeMode, done: false });
       btn.textContent = 'Salvar Rota'; btn.disabled = false;
       saveRoutes(activeCourierId, routes); closeModal(); renderAll(); showToast('Endereço adicionado à rota!');
@@ -2170,6 +2343,13 @@
 
     window.addEventListener('storage', () => {
       couriers = readJsonStorage(COURIERS_KEY, couriers);
+      // Link do motoboy aberto num aparelho novo: quando o cadastro chega
+      // do Firebase, entra no motoboy certo do link.
+      if (paramCourierId && String(activeCourierId) !== String(paramCourierId)) {
+        const found = couriers.find(c => String(c.id) === String(paramCourierId));
+        if (found) { activeCourierId = found.id; inspectedCourierId = found.id; }
+      }
+      if (lastPresenceRemote) window.dispatchEvent(new CustomEvent('rotapro-presence', { detail: lastPresenceRemote }));
       routes = loadRoutesFor(activeCourierId);
       applyProfileUI();
       renderAll();
