@@ -819,6 +819,11 @@
       </div>
 
       <div>
+        <div style="font-size:13px;font-weight:800;margin-bottom:6px;">📦 Histórico de Pacotes por Motoboy</div>
+        <div id="adminHistoryList" style="display:flex;flex-direction:column;gap:8px;"></div>
+      </div>
+
+      <div>
         <div style="font-size:13px;font-weight:800;margin-bottom:6px;" id="adminProofTitle">Fotos e Comprovantes Registrados</div>
         <div class="proof-gallery" id="adminProofGallery"></div>
       </div>
@@ -869,6 +874,9 @@
       pushRoutes(courierId, routesList) {
         set(ref(db, `${COMPANY_ROOM}/routes/${courierId}`), sanitizeRoutesForDb(routesList)).catch(() => {});
       },
+      pushHistory(courierId, dateKey, snapshot) {
+        set(ref(db, `${COMPANY_ROOM}/history/${courierId}/${dateKey}`), snapshot).catch(() => {});
+      },
       pushPresence(courierId, presence) {
         const node = ref(db, `${COMPANY_ROOM}/presence/${courierId}`);
         if (presence && presence.greenLight) {
@@ -914,6 +922,13 @@
         }
       });
       if (changed) window.dispatchEvent(new Event('storage'));
+    });
+
+    onValue(ref(db, `${COMPANY_ROOM}/history`), (snap) => {
+      const remote = snap.val();
+      if (!remote || typeof remote !== 'object') return;
+      try { localStorage.setItem('rotapro_history_v1', JSON.stringify(remote)); } catch (e) {}
+      window.dispatchEvent(new Event('storage'));
     });
 
     if (typeof window.onFirebaseSyncReady === 'function') {
@@ -1067,6 +1082,7 @@
       if (window.RotaProSync && typeof window.RotaProSync.pushRoutes === 'function') {
         window.RotaProSync.pushRoutes(targetId, listToSave);
       }
+      try { snapshotHistory(targetId, listToSave); } catch (e) {}
       notifySync('routes_updated', { courierId: targetId });
     }
 
@@ -2157,6 +2173,48 @@
       return item;
     }
 
+
+    function historyDateKey(d) { const x = d ? new Date(d) : new Date(); return x.getFullYear() + '-' + String(x.getMonth()+1).padStart(2,'0') + '-' + String(x.getDate()).padStart(2,'0'); }
+    function snapshotHistory(courierId, list) {
+      const key = historyDateKey();
+      const all = readJsonStorage('rotapro_history_v1', {}) || {};
+      if (!all[courierId]) all[courierId] = {};
+      const c = couriers.find(x => String(x.id) === String(courierId));
+      all[courierId][key] = {
+        date: key, courierId: courierId, courierName: c ? c.name : '',
+        totalStops: (list||[]).length,
+        delivered: (list||[]).filter(r => r.done).length,
+        stops: (list||[]).map(r => ({ address: r.address || r.name || r.label || '', done: !!r.done, receiver: r.receiver || '', doneAt: r.doneAt || '' })),
+        updatedAt: Date.now()
+      };
+      writeJsonStorage('rotapro_history_v1', all);
+      if (window.RotaProSync && window.RotaProSync.pushHistory) window.RotaProSync.pushHistory(courierId, key, all[courierId][key]);
+    }
+    function renderAdminHistory() {
+      const box = document.getElementById('adminHistoryList'); if (!box) return;
+      const all = readJsonStorage('rotapro_history_v1', {}) || {};
+      const today = historyDateKey();
+      const weekStart = Date.now() - 6*24*60*60*1000;
+      box.innerHTML = '';
+      if (!couriers.length) { box.innerHTML = '<div style="font-size:12px;color:#64748b;">Sem motoboys cadastrados.</div>'; return; }
+      couriers.forEach(c => {
+        const days = all[c.id] || all[String(c.id)] || {};
+        let todayTotal = 0, weekTotal = 0, rows = '';
+        Object.keys(days).sort().reverse().slice(0,7).forEach(k => {
+          const d = days[k] || {};
+          if (k === today) todayTotal = d.delivered || 0;
+          if (new Date(k + 'T12:00:00').getTime() >= weekStart) weekTotal += (d.delivered || 0);
+          const stops = (d.stops || []).map(st => `<div style="font-size:11px;color:#475569;">${st.done ? '✅' : '⏳'} ${st.address || 'Parada'}${st.receiver ? ' — ' + st.receiver : ''}${st.doneAt ? ' • ' + st.doneAt : ''}</div>`).join('');
+          rows += `<details style="margin-top:4px;"><summary style="font-size:12px;cursor:pointer;"><strong>${k.split('-').reverse().join('/')}</strong> — ${d.delivered||0}/${d.totalStops||0} pacotes entregues</summary>${stops || '<div style="font-size:11px;">Sem paradas.</div>'}</details>`;
+        });
+        const div = document.createElement('div');
+        div.className = 'courier-card';
+        div.innerHTML = `<div style="font-size:13px;"><strong>${c.name}</strong> ${c.plate||''}</div>
+          <div style="font-size:12px;color:#334155;">Hoje: <strong>${todayTotal}</strong> pacotes • Últimos 7 dias: <strong>${weekTotal}</strong> pacotes</div>${rows || '<div style="font-size:11px;color:#64748b;">Ainda sem histórico — aparece quando a rota for salva/entregue.</div>'}`;
+        box.appendChild(div);
+      });
+    }
+
     function renderAdminPanel() {
       couriers = readJsonStorage(COURIERS_KEY, couriers);
       const inspected = getInspectedCourier();
@@ -2168,6 +2226,7 @@
       const nextPendingIdx = cRoutes.findIndex(r => !r.done);
       const etapaText = total === 0 ? 'Sem rota' : (nextPendingIdx === -1 ? 'Concluída 100%' : `Parada ${nextPendingIdx + 1} de ${total}`);
 
+      try { renderAdminHistory(); } catch (e) {}
       document.getElementById('adminKpis').innerHTML = `
         <div class="admin-kpi"><small>MOTOBOY EM FOCO</small><strong>${inspected ? inspected.name : '-'}</strong></div>
         <div class="admin-kpi"><small>ETAPA ATUAL</small><strong>${etapaText}</strong></div>
